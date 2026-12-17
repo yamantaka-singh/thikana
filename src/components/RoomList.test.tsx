@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { LazyMotion } from "motion/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FreeRoom, freeRooms, toMinutes } from "@/lib/freeRooms";
 import type { BlockFile } from "../../shared/types";
@@ -88,6 +89,24 @@ describe("RoomList", () => {
 
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((r) => r.hasAttribute("data-best"))).toEqual([true, false, false]);
+  });
+
+  it("first render is fully visible even if Motion's features never load", () => {
+    const at = toMinutes("11:52");
+    const neverLoads = () => new Promise<never>(() => {});
+    render(
+      <LazyMotion features={neverLoads}>
+        <RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />
+      </LazyMotion>,
+    );
+
+    const rows = screen.getAllByRole("listitem");
+    expect(rows).toHaveLength(3);
+    for (const row of rows) {
+      // Motion hides entering rows with opacity 0.001, so anything but full opacity fails.
+      expect(["", "1"]).toContain(row.style.opacity);
+      expect(row.style.transform).not.toMatch(/translate/);
+    }
   });
 
   it("names floor 0 the ground floor", () => {

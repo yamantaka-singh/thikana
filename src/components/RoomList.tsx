@@ -67,7 +67,9 @@ export function RoomList({ rooms, at, picked, nextFree }: RoomListProps) {
   return (
     // `relative`: popLayout lifts leaving rows out of the flow, positioned against the list.
     <ul ref={listRef} aria-label="Free rooms" className="relative border-border border-t">
-      <AnimatePresence mode="popLayout">
+      {/* initial={false}: the first list paints fully visible without waiting for
+          Motion's lazy features (it is the LCP element); only later changes animate. */}
+      <AnimatePresence initial={false} mode="popLayout">
         {rooms.map((room, i) => (
           <RoomRow key={room.id} room={room} at={at} index={i} rise={rise} />
         ))}
