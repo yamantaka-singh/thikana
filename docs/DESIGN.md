@@ -85,9 +85,11 @@ The format deliberately has no field for section, subject or faculty (Q2), so th
 For a chosen day and time `t`:
 
 - A room is **free** if no `busy` entry for that room on that day has `start <= t < end`.
-- **Free until** is the earliest `start` after `t` for that room on that day. If there is none, it is the campus closing time (a single constant).
+- **Campus hours** are 09:30 to 16:30, Monday to Saturday (`CONFIG.campusOpen`, `CONFIG.campusClose`, `CONFIG.closedDays`). Outside those hours, and all day Sunday, nothing is free: the app shows a "campus closed" card instead of the list. Before opening on an open day the card offers "See 09:30".
+- **Free until** is the earliest `start` after `t` for that room on that day, capped at campus close (16:30). A class that runs past 16:30 does not move the cap. If there is no later class, it is 16:30.
 - Rooms free for less than 15 minutes are hidden.
 - The list is sorted by free-until time, latest first.
+- **Free later** lists the rooms that are busy at `t` but have a real gap of at least 15 minutes later the same day, before close. Each shows when it frees up and until when ("rest of day" when the gap runs to close). They are sorted by free-at time, earliest first. A room that is not free again today appears in neither list.
 
 ## Speed budget
 
