@@ -1579,17 +1579,21 @@ describe("index.html: search and answer-engine metadata", () => {
     expect(doc.querySelectorAll('meta[name="theme-color"]')).toHaveLength(2);
   });
 
-  it("has Open Graph and Twitter tags without a domain-bound URL", () => {
+  it("has Open Graph and Twitter tags with the live URL as canonical", () => {
     expect(meta('meta[property="og:type"]')).toBe("website");
     expect(meta('meta[property="og:title"]')).toBe(doc.title);
     expect(meta('meta[property="og:description"]')).toBe(meta('meta[name="description"]'));
     expect(meta('meta[property="og:site_name"]')).toBe("Thikana");
-    expect(meta('meta[property="og:image"]')).toBe("/pwa-512x512.png");
+    expect(meta('meta[property="og:image"]')).toBe(
+      "https://thikana.yamantakasingh.workers.dev/pwa-512x512.png",
+    );
     expect(meta('meta[name="twitter:card"]')).toBe("summary");
     expect(meta('meta[name="twitter:title"]')).toBe(doc.title);
     expect(meta('meta[name="twitter:description"]')).toBe(meta('meta[name="description"]'));
-    expect(doc.querySelector('meta[property="og:url"]')).toBeNull();
-    expect(doc.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(meta('meta[property="og:url"]')).toBe("https://thikana.yamantakasingh.workers.dev/");
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
+      "https://thikana.yamantakasingh.workers.dev/",
+    );
   });
 
   it("is noindex exactly while CONFIG.sampleData is true, and robots.txt still allows crawlers", () => {
@@ -1653,11 +1657,12 @@ describe("index.html: search and answer-engine metadata", () => {
 describe("public: robots.txt and llms.txt", () => {
   const read = (name: string) => readFileSync(join(process.cwd(), "public", name), "utf8");
 
-  it("robots.txt allows everyone and has no sitemap line", () => {
+  it("robots.txt allows everyone and points to the sitemap of the live URL", () => {
     const robots = read("robots.txt");
     expect(robots).toMatch(/^User-agent: \*$/m);
     expect(robots).toMatch(/^Allow: \/$/m);
-    expect(robots).not.toMatch(/sitemap/i);
+    expect(robots).toContain("Sitemap: https://thikana.yamantakasingh.workers.dev/sitemap.xml");
+    expect(read("sitemap.xml")).toContain("<loc>https://thikana.yamantakasingh.workers.dev/</loc>");
   });
 
   it("llms.txt follows llmstxt.org and repeats CONFIG's hours and suggestions URL", () => {
