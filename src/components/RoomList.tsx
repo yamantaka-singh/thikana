@@ -23,6 +23,9 @@ const BEST_CLASS = cn(
   "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary",
 );
 
+/** The same in both modes: the heading above the list already names the shown time. */
+const BEST_TITLE = "Free longest";
+
 const rowClass = (index: number) => (index === 1 ? FIRST_ROW_CLASS : ROW_CLASS);
 
 // Row motion (DIRECTION.md § Motion). The eases are the JS twins of
@@ -104,7 +107,6 @@ export function RoomList({ rooms, at, picked, nextFree, later = [] }: RoomListPr
 type FreeListProps = { rooms: readonly FreeRoom[]; at: number; still: boolean };
 
 function FreeList({ rooms, at, still }: FreeListProps) {
-  const bestTitle = "Free longest"; // the heading above already names the picked time
   return (
     // `relative`: popLayout lifts leaving rows out of the flow, positioned against the list.
     <ul aria-label="Free rooms" className="relative">
@@ -115,13 +117,7 @@ function FreeList({ rooms, at, still }: FreeListProps) {
           i === 0 ? (
             // Its own key: when the best room changes, the old card leaves and the new
             // one enters like any row, instead of a plain row turning into a card.
-            <BestRoomCard
-              key={`best:${room.id}`}
-              room={room}
-              at={at}
-              title={bestTitle}
-              still={still}
-            />
+            <BestRoomCard key={`best:${room.id}`} room={room} at={at} still={still} />
           ) : (
             <RoomRow key={room.id} room={room} at={at} index={i} still={still} />
           ),
@@ -219,19 +215,19 @@ type RowProps = {
 };
 
 /** The best free room: a white card with a clay rule, its id and time one step larger. */
-function BestRoomCard({ room, at, title, still }: RowProps & { title: string }) {
+function BestRoomCard({ room, at, still }: RowProps) {
   // A leaving card fades out over the list for 180 ms; nobody should read it.
   const present = useIsPresent();
   return (
     <m.li
-      aria-label={`${title}: ${roomLabel(room)}`}
+      aria-label={`${BEST_TITLE}: ${roomLabel(room)}`}
       aria-hidden={!present || undefined}
       data-best={present || undefined}
       className={BEST_CLASS}
       {...rowMotion(0, still)}
     >
       <div className="flex min-w-0 flex-col">
-        <span className="mb-1 truncate text-label text-primary uppercase">{title}</span>
+        <span className="mb-1 truncate text-label text-primary uppercase">{BEST_TITLE}</span>
         <span data-slot="room-id" className="truncate font-serif text-display-lg">
           {room.id}
         </span>

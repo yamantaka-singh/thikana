@@ -26,19 +26,12 @@ import { CONFIG } from "./config";
 
 const STORAGE_KEY = "thikana:block";
 const BLOCK_PARAM = "block";
-const MAX_BLOCKS = 64;
-const MAX_NAME_LENGTH = 64;
-const MAX_EXAM_WEEKS = 52;
-const MAX_ROOMS = 500;
-const MAX_BUSY = 20_000;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** "Now" mode re-reads the clock this often (DESIGN Q8). */
+/** "Now" mode re-reads the clock this often. */
 const REFRESH_MS = 30_000;
 
-// ---------------------------------------------------------------------------
-// Data: fetch, shape checks, block memory. Our own API is trusted (ADR 0001),
-// so these are cheap structural checks, not a schema library in the bundle.
-// ---------------------------------------------------------------------------
+// Our own API is trusted (ADR 0001), so the shape checks below are cheap structural
+// checks, not a schema library in the bundle.
 
 type Failure = "not-synced" | "unreachable" | "malformed";
 type Loaded<T> = { ok: true; value: T } | { ok: false; failure: Failure };
@@ -51,15 +44,13 @@ function isBlockIndex(v: unknown): v is BlockIndex {
     isRecord(v) &&
     typeof v.updatedAt === "string" &&
     Array.isArray(v.blocks) &&
-    v.blocks.length <= MAX_BLOCKS &&
     v.blocks.every(
       (b) =>
         isRecord(b) &&
         typeof b.id === "string" &&
         BLOCK_ID.test(b.id) &&
         typeof b.name === "string" &&
-        b.name.length > 0 &&
-        b.name.length <= MAX_NAME_LENGTH,
+        b.name.length > 0,
     ) &&
     (v.examWeeks === undefined || isExamWeeks(v.examWeeks))
   );
@@ -68,7 +59,6 @@ function isBlockIndex(v: unknown): v is BlockIndex {
 function isExamWeeks(v: unknown): v is ExamWeeks {
   return (
     Array.isArray(v) &&
-    v.length <= MAX_EXAM_WEEKS &&
     v.every(
       (w) =>
         isRecord(w) &&
@@ -96,13 +86,11 @@ function isBlockFile(v: unknown, id: string): v is BlockFile {
     v.block === id &&
     typeof v.updatedAt === "string" &&
     Array.isArray(v.rooms) &&
-    v.rooms.length <= MAX_ROOMS &&
     v.rooms.every(
       (r) =>
         isRecord(r) && typeof r.id === "string" && ROOM_ID.test(r.id) && Number.isInteger(r.floor),
     ) &&
     Array.isArray(v.busy) &&
-    v.busy.length <= MAX_BUSY &&
     // The room list parses these times on every render, so a bad one must stop here.
     v.busy.every(
       (e) =>
@@ -196,10 +184,6 @@ function likelyBlock(): string | null {
 const hasBlockHint = () =>
   new URLSearchParams(window.location.search).has(BLOCK_PARAM) || readStoredBlock() !== null;
 
-// ---------------------------------------------------------------------------
-// Screen state
-// ---------------------------------------------------------------------------
-
 type Screen =
   | { kind: "loading"; index: BlockIndex | null; blockId: string | null }
   | { kind: "not-synced" }
@@ -212,10 +196,6 @@ const blockName = (index: BlockIndex, id: string) =>
 
 /** The feed's exam weeks when it sends them, else the configured ones (FR-7). */
 const examWeeksOf = (index: BlockIndex): ExamWeeks => index.examWeeks ?? CONFIG.examWeeks;
-
-// ---------------------------------------------------------------------------
-// Motion (DIRECTION.md § Motion)
-// ---------------------------------------------------------------------------
 
 /**
  * Motion's DOM features live in their own chunk, fetched only after the page has
@@ -416,10 +396,6 @@ export function App() {
     </LazyMotion>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Presentational pieces
-// ---------------------------------------------------------------------------
 
 type StatePanelProps = {
   role: "status" | "alert";

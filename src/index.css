@@ -117,7 +117,7 @@
 
   --container-column: 32rem; /* 512 px reading column */
 
-  /* Motion (DIRECTION.md § Motion). T6 builds list and screen motion on these. */
+  /* Motion (DIRECTION.md § Motion). */
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-swap: cubic-bezier(0.65, 0, 0.35, 1);
