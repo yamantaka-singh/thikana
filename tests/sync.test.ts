@@ -43,13 +43,13 @@ const BLOCK_IDS = [
   "D8",
   "DD1",
   "DD2",
-  "DD3",
-  "DD4",
-  "DD5",
-  "DD6",
-  "DD7",
-  "DD8",
-  "DD9",
+  "E1",
+  "E2",
+  "E3",
+  "E4",
+  "E5",
+  "E6",
+  "E7",
 ];
 const KNOWN_KEYS = ["blocks", "sync", ...BLOCK_IDS.map((id) => `block:${id}`)];
 const WEBHOOK = "https://alerts.example.test/hook";
@@ -136,7 +136,7 @@ describe("fixtures", () => {
   const rooms = raw.files.flatMap((f) => f.rooms);
   const busy = raw.files.flatMap((f) => f.busy);
 
-  it("lists exactly the 24 lecture blocks in order (main campus without D6, the library, then Adesh DD1-DD9), one file each", () => {
+  it("lists exactly the 24 lecture blocks in order (main campus without D6, the library, with DD1 and DD2, then Adesh E1-E7), one file each", () => {
     expect(raw.index.blocks.map((b) => b.id)).toEqual(BLOCK_IDS);
     expect(raw.files.map((f) => f.block).sort()).toEqual([...BLOCK_IDS].sort());
     for (const block of raw.index.blocks) expect(block.name).toBe(`Block ${block.id}`);

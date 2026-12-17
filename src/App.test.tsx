@@ -8,7 +8,7 @@ import { App, loadMotionFeatures } from "./App";
 import { CONFIG } from "./config";
 
 const STORAGE_KEY = "thikana:block";
-/** The main campus row tiles, D6 (the library) included. */
+/** The main campus tiles, D6 (the library) included; DD1 and DD2 are main campus too. */
 const MAIN_TILES = [
   "A1",
   "A2",
@@ -26,12 +26,14 @@ const MAIN_TILES = [
   "D6",
   "D7",
   "D8",
+  "DD1",
+  "DD2",
 ];
 const LIBRARY_ID = "D6";
 const LIBRARY_NAME = "Block D6, library";
 /** Main campus blocks with lecture halls: the data index has no D6. */
 const MAIN_IDS = MAIN_TILES.filter((id) => id !== LIBRARY_ID);
-const ADESH_IDS = ["DD1", "DD2", "DD3", "DD4", "DD5", "DD6", "DD7", "DD8", "DD9"];
+const ADESH_IDS = ["E1", "E2", "E3", "E4", "E5", "E6", "E7"];
 const IDS = [...MAIN_IDS, ...ADESH_IDS];
 const tileName = (id: string) => (id === LIBRARY_ID ? LIBRARY_NAME : `Block ${id}`);
 const INDEX: BlockIndex = {
@@ -98,7 +100,7 @@ afterEach(() => {
 });
 
 describe("App: block resolution", () => {
-  it("shows the picker with the 16 main-campus blocks in index order on first run", async () => {
+  it("shows the picker with the 18 main-campus blocks in index order on first run", async () => {
     const fetchMock = mockFetch();
     render(<App />);
 
@@ -237,7 +239,7 @@ describe("App: block resolution", () => {
     fireEvent.click(screen.getByRole("button", { name: /change block/i }));
 
     await pickerHeading();
-    expect(blockButtons()).toHaveLength(16);
+    expect(blockButtons()).toHaveLength(18);
     expect(screen.getByRole("button", { name: "Block B3" }).getAttribute("aria-current")).toBe(
       "true",
     );
@@ -263,7 +265,7 @@ const campusRadio = (name: string) => {
   return radio;
 };
 
-describe("App: campus toggle", () => {
+describe("App: campus tabs", () => {
   it("offers Main campus and Adesh campus as one radio group, Main checked first", async () => {
     mockFetch();
     render(<App />);
@@ -278,7 +280,33 @@ describe("App: campus toggle", () => {
     expect(campusRadio("Adesh campus").checked).toBe(false);
   });
 
-  it("switching to Adesh campus shows only DD1-DD9, and back to Main shows the rest", async () => {
+  it("keeps native radio keyboard semantics: one shared name, both focusable, the label names each", async () => {
+    mockFetch();
+    render(<App />);
+    await pickerHeading();
+
+    const main = campusRadio("Main campus");
+    const adesh = campusRadio("Adesh campus");
+    // One `name` makes the pair a single tab stop whose arrow keys move the choice.
+    expect(main.name).not.toBe("");
+    expect(adesh.name).toBe(main.name);
+    for (const radio of [main, adesh]) {
+      expect(radio.type).toBe("radio");
+      expect(radio.tabIndex).not.toBe(-1);
+      expect(radio.closest("label")?.textContent).toBe(
+        radio.value === "main" ? "Main campus" : "Adesh campus",
+      );
+    }
+
+    adesh.focus();
+    expect(document.activeElement).toBe(adesh);
+    fireEvent.click(adesh);
+    expect(adesh.checked).toBe(true);
+    expect(main.checked).toBe(false);
+    expect(document.activeElement).toBe(adesh);
+  });
+
+  it("switching to Adesh campus shows only E1-E7, and back to Main shows the rest", async () => {
     mockFetch();
     render(<App />);
     await pickerHeading();
@@ -293,40 +321,60 @@ describe("App: campus toggle", () => {
     expect(blockButtons().map((b) => b.textContent)).toEqual(MAIN_TILES);
   });
 
-  it("groups rows by the leading letters: DD blocks never join the D row", async () => {
+  it("groups rows by the leading letters: A, B, D and DD on main, E on Adesh", async () => {
     mockFetch();
     render(<App />);
     await pickerHeading();
 
     expect(rowIds("D1")).toEqual(["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"]);
+    expect(rowIds("DD1")).toEqual(["DD1", "DD2"]);
+    expect(screen.getByText("DD").getAttribute("aria-hidden")).toBe("true");
+    expect(screen.queryByText("E")).toBeNull();
+
     fireEvent.click(campusRadio("Adesh campus"));
 
-    expect(rowIds("DD1")).toEqual(ADESH_IDS);
-    expect(screen.getByText("DD").getAttribute("aria-hidden")).toBe("true");
+    expect(rowIds("E1")).toEqual(ADESH_IDS);
+    expect(screen.getByText("E").getAttribute("aria-hidden")).toBe("true");
     expect(screen.queryByText("D")).toBeNull();
+    expect(screen.queryByText("DD")).toBeNull();
   });
 
-  it("opens on Adesh campus with DD3 marked when the stored block is DD3", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "DD3");
+  it("opens on the main campus with DD1 marked when the stored block is DD1", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "DD1");
     mockFetch();
     render(<App />);
-    await screen.findByRole("heading", { name: "Block DD3" });
+    await screen.findByRole("heading", { name: "Block DD1" });
+
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+
+    await pickerHeading();
+    expect(campusRadio("Main campus").checked).toBe(true);
+    expect(screen.getByRole("button", { name: "Block DD1" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
+  });
+
+  it("opens on Adesh campus with E3 marked when the stored block is E3", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "E3");
+    mockFetch();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Block E3" });
 
     fireEvent.click(screen.getByRole("button", { name: /change block/i }));
 
     await pickerHeading();
     expect(campusRadio("Adesh campus").checked).toBe(true);
     expect(blockButtons().map((b) => b.textContent)).toEqual(ADESH_IDS);
-    expect(screen.getByRole("button", { name: "Block DD3" }).getAttribute("aria-current")).toBe(
+    expect(screen.getByRole("button", { name: "Block E3" }).getAttribute("aria-current")).toBe(
       "true",
     );
   });
 
-  it("?block=DD7 opens DD7 and Change block lands on Adesh campus", async () => {
-    window.history.replaceState(null, "", "/?block=DD7");
+  it("?block=E7 opens E7 and Change block lands on Adesh campus", async () => {
+    window.history.replaceState(null, "", "/?block=E7");
     mockFetch();
     render(<App />);
-    await screen.findByRole("heading", { name: "Block DD7" });
+    await screen.findByRole("heading", { name: "Block E7" });
 
     fireEvent.click(screen.getByRole("button", { name: /change block/i }));
 
@@ -875,6 +923,112 @@ describe("App: rooms free later", () => {
   });
 });
 
+/**
+ * B3 with 9 level-1 and 8 level-2 rooms, every one busy 11:00-12:20 on Thursday: at 11:52
+ * (and at the 12:10 slot) nothing is free and all 17 free up at 12:20.
+ */
+function manyLater(): BlockFile {
+  const rooms = [
+    ...Array.from({ length: 9 }, (_, i) => ({ id: `B3-10${i + 1}`, floor: 1 })),
+    ...Array.from({ length: 8 }, (_, i) => ({ id: `B3-20${i + 1}`, floor: 2 })),
+  ];
+  return {
+    ...B3,
+    rooms,
+    busy: rooms.map((r) => ({ room: r.id, day: 4, start: "11:00", end: "12:20" })),
+  };
+}
+
+describe("App: Free later shows 6 rows, then Show all", () => {
+  const laterRows = () =>
+    within(screen.getByRole("list", { name: "Rooms free later" })).getAllByRole("listitem");
+  const showAll = () => screen.getByRole("button", { name: /^Show all \d+$|^Show fewer$/ });
+
+  it("shows the first 6 rows and a 'Show all 17' button that expands in place", async () => {
+    await openB3(manyLater());
+
+    expect(laterRows()).toHaveLength(6);
+    const button = screen.getByRole("button", { name: "Show all 17" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    const list = screen.getByRole("list", { name: "Rooms free later" });
+    expect(button.getAttribute("aria-controls")).toBe(list.id);
+    const firstSix = laterRows().map((li) => li.getAttribute("aria-label"));
+
+    button.focus();
+    fireEvent.click(button);
+
+    expect(laterRows()).toHaveLength(17);
+    expect(
+      laterRows()
+        .slice(0, 6)
+        .map((li) => li.getAttribute("aria-label")),
+    ).toEqual(firstSix);
+    expect(showAll().getAttribute("aria-expanded")).toBe("true");
+    expect(showAll().textContent).toBe("Show fewer");
+    // The same button, still focused: expanding never throws focus away.
+    expect(showAll()).toBe(button);
+    expect(document.activeElement).toBe(button);
+
+    fireEvent.click(button);
+
+    expect(laterRows()).toHaveLength(6);
+    expect(button.textContent).toBe("Show all 17");
+  });
+
+  it("collapses again when the time changes", async () => {
+    await openB3(manyLater());
+    fireEvent.click(screen.getByRole("button", { name: "Show all 17" }));
+    expect(laterRows()).toHaveLength(17);
+
+    pickTime("12:10");
+
+    expect(laterRows()).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Show all 17" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+  });
+
+  it("collapses again when the level changes, and counts only that level", async () => {
+    await openB3(manyLater());
+    fireEvent.click(screen.getByRole("button", { name: "Show all 17" }));
+
+    pickLevel("1");
+
+    expect(laterRows()).toHaveLength(6);
+    const button = screen.getByRole("button", { name: "Show all 9" });
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(button);
+    expect(laterRows()).toHaveLength(9);
+
+    pickLevel("2");
+
+    expect(laterRows()).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Show all 8" })).toBeTruthy();
+  });
+
+  it("opening a block again starts collapsed", async () => {
+    await openB3(manyLater());
+    fireEvent.click(screen.getByRole("button", { name: "Show all 17" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+    await pickerHeading();
+    fireEvent.click(screen.getByRole("button", { name: "Block B3" }));
+    await screen.findByRole("heading", { name: "Block B3" });
+
+    expect(laterRows()).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Show all 17" })).toBeTruthy();
+  });
+
+  it("has no button when 6 or fewer rooms free later", async () => {
+    const file = manyLater();
+    await openB3({ ...file, rooms: file.rooms.slice(0, 6) });
+
+    expect(laterRows()).toHaveLength(6);
+    expect(screen.queryByRole("button", { name: /^Show (all|fewer)/ })).toBeNull();
+  });
+});
+
 function levelSelect(): HTMLSelectElement {
   const select = screen.getByRole("combobox", { name: "Level" });
   if (!(select instanceof HTMLSelectElement))
@@ -1271,10 +1425,19 @@ describe("App: Suggestions link and maker avatar, one corner group", () => {
     expect(
       main.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    // 16 px offset + 56 px avatar + 16 px gap, plus the home bar.
-    expect(main.parentElement?.className).toContain(
-      "pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
-    );
+    // The 96 px fade under the group, plus the home bar: the last row ends above the fade.
+    expect(main.parentElement?.className).toContain("pb-[calc(6rem+env(safe-area-inset-bottom))]");
+  });
+
+  it("lays a decorative fade under the group, before it, that never takes the pointer", async () => {
+    mockFetch();
+    render(<App />);
+    await pickerHeading();
+
+    const layer = screen.getByRole("link", { name: /^Suggestions/ }).parentElement?.parentElement;
+    const fade = layer?.previousElementSibling;
+    expect(fade?.getAttribute("aria-hidden")).toBe("true");
+    expect(fade?.getAttribute("data-slot")).toBe("corner-fade");
   });
 });
 

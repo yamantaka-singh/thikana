@@ -301,13 +301,13 @@ describe("cron → route integration", () => {
       "D8",
       "DD1",
       "DD2",
-      "DD3",
-      "DD4",
-      "DD5",
-      "DD6",
-      "DD7",
-      "DD8",
-      "DD9",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "E7",
     ]);
     expect(body.updatedAt).toBe("2026-12-17T20:30:00.000Z");
     expect((await getBlock("D6")).status).toBe(404);

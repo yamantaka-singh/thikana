@@ -1,5 +1,5 @@
 import { AnimatePresence, m, useIsPresent } from "motion/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { type FreeRoom, type LaterRoom, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { floorName } from "@/lib/levels";
@@ -28,6 +28,9 @@ const BEST_CLASS = cn(
 const BEST_TITLE = "Free longest";
 
 const rowClass = (index: number) => (index === 1 ? FIRST_ROW_CLASS : ROW_CLASS);
+
+/** "Free later" shows this many rows until the student asks for all of them. */
+const LATER_PREVIEW_ROWS = 6;
 
 // Row motion (DIRECTION.md § Motion). The eases are the JS twins of
 // --ease-enter and --ease-exit in src/index.css.
@@ -58,6 +61,8 @@ type RoomListProps = {
   nextFree: number | null;
   /** From `laterRooms`: rooms that free up later today, muted below the free ones. */
   later?: readonly LaterRoom[];
+  /** Changes when the student picks another time or level: "Free later" collapses again. */
+  laterKey?: string;
 };
 
 /** `168` → `2h 48m`, `45` → `45m`, `120` → `2h`. */
@@ -86,7 +91,14 @@ export const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function RoomList({ rooms, at, picked, nextFree, later = [] }: RoomListProps) {
+export function RoomList({
+  rooms,
+  at,
+  picked,
+  nextFree,
+  later = [],
+  laterKey = "",
+}: RoomListProps) {
   const still = prefersReducedMotion();
   return (
     <>
@@ -95,7 +107,7 @@ export function RoomList({ rooms, at, picked, nextFree, later = [] }: RoomListPr
       ) : (
         <FreeList rooms={rooms} at={at} still={still} />
       )}
-      {later.length > 0 && <LaterList later={later} still={still} />}
+      {later.length > 0 && <LaterList later={later} resetKey={laterKey} still={still} />}
     </>
   );
 }
@@ -123,22 +135,48 @@ function FreeList({ rooms, at, still }: FreeListProps) {
   );
 }
 
+type LaterListProps = {
+  later: readonly LaterRoom[];
+  /** A new value collapses the list again (a new time or level). */
+  resetKey: string;
+  still: boolean;
+};
+
 /**
  * Rooms free later (DIRECTION.md § Rooms free later): the rooms the free list leaves
  * out that do free up today, below it and muted, each with when it frees up next. Same
- * rows, hairlines and motion as the free list; no new colours.
+ * rows, hairlines and motion as the free list; no new colours. Only the first
+ * `LATER_PREVIEW_ROWS` show until "Show all N"; the button stays (as "Show fewer") and
+ * keeps focus, and the new rows appear where it was.
  */
-function LaterList({ later, still }: { later: readonly LaterRoom[]; still: boolean }) {
+function LaterList({ later, resetKey, still }: LaterListProps) {
+  const listId = useId();
+  // Expanded only for the time and level it was opened at: no effect needed to reset.
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const expanded = openFor === resetKey;
+  const capped = later.length > LATER_PREVIEW_ROWS;
+  const shown = capped && !expanded ? later.slice(0, LATER_PREVIEW_ROWS) : later;
   return (
     <div className="flex flex-col gap-3">
       <h3 className="text-label text-muted-foreground uppercase">Free later</h3>
-      <ul aria-label="Rooms free later" className="relative">
+      <ul id={listId} aria-label="Rooms free later" className="relative">
         <AnimatePresence initial={false} mode="popLayout">
-          {later.map((room, i) => (
+          {shown.map((room, i) => (
             <LaterRow key={room.id} room={room} index={i} still={still} />
           ))}
         </AnimatePresence>
       </ul>
+      {capped && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setOpenFor(expanded ? null : resetKey)}
+          className="-mt-3 flex h-11 cursor-pointer items-center self-start font-medium text-muted-foreground text-sm underline-offset-4 transition-colors duration-150 ease-out [-webkit-tap-highlight-color:transparent] hover:text-foreground hover:underline"
+        >
+          {expanded ? "Show fewer" : `Show all ${later.length}`}
+        </button>
+      )}
     </div>
   );
 }

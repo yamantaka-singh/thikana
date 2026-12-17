@@ -9,15 +9,17 @@ export const CONFIG = {
   /** Lecture period start times, `HH:MM`: the time select's options after "Now". Source: user, "the dropdown only needs 9:30, 10:20, 11:10, 12:10, 1:00, 1:55, 2:45, 3:35". */
   periodStarts: ["09:30", "10:20", "11:10", "12:10", "13:00", "13:55", "14:45", "15:35"],
   /**
-   * The campuses the home page toggles between, in toggle order; the first is the default.
-   * A block belongs to the campus with the longest `idPrefix` its id starts with. Source: user,
-   * "DD1, DD2 and rest blocks in adesh campus which is different from main campus".
+   * The campuses the home page tabs switch between, in tab order; the first is the default.
+   * A block belongs to the campus with the longest `idPrefix` its id starts with: ids starting
+   * `E` are Adesh, everything else is main. Source: user, "dd1 and dd2 are in main campus rest
+   * you can name adesh campus blocks as e blocks" (correcting the first brief, which put every
+   * DD block on Adesh).
    * ponytail: campus is inferred from the block id because the feed has no campus field; move it
    * to a `campus` field on the block index when the IT data carries one.
    */
   campuses: [
     { id: "main", name: "Main campus", idPrefix: "" },
-    { id: "adesh", name: "Adesh campus", idPrefix: "DD" },
+    { id: "adesh", name: "Adesh campus", idPrefix: "E" },
   ] as const,
   /**
    * D6 is the library, not a lecture block: the feed has no file for it, but the picker keeps

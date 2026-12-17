@@ -19,8 +19,15 @@ type BlockRun = { key: string; letters: string; blocks: readonly Block[] };
 const LEADING_LETTERS = /^[A-Z]+/;
 
 /**
+ * One letter row. The tabs' hairline is the rule above the first row, so only later rows
+ * draw their own. Shared with the picker skeleton, so loading never shifts.
+ */
+export const PICKER_ROW_CLASS =
+  "grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4 first:border-t-0";
+
+/**
  * Splits the index into consecutive runs that share their leading letters (A1–A3, B1–B5,
- * D1–D8, DD1–DD9), so DD blocks never join the D row. Only consecutive runs are merged,
+ * D1–D8, DD1–DD2, E1–E7), so DD blocks never join the D row. Only consecutive runs are merged,
  * so the DOM and tab order always equal index order.
  */
 function letterRuns(blocks: readonly Block[]): BlockRun[] {
@@ -38,28 +45,27 @@ function letterRuns(blocks: readonly Block[]): BlockRun[] {
   });
 }
 
-// One segment of the campus toggle: a visually hidden native radio inside its label, so
-// arrow keys, the group name and the checked state come from the browser. The label wears
-// the 44 px target, the clay selected state and the global focus ring (the radio itself is
-// sr-only, so its own outline would be invisible).
-const SEGMENT_CLASS = cn(
-  "flex h-11 cursor-pointer select-none items-center justify-center rounded-md border border-transparent font-medium text-muted-foreground text-sm",
-  "transition-[color,background-color,border-color,transform] duration-150 ease-out [-webkit-tap-highlight-color:transparent] motion-safe:active:scale-[0.97]",
-  "hover:text-foreground has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary",
-  "has-focus-visible:outline-2 has-focus-visible:outline-ring has-focus-visible:outline-offset-2",
+// One campus tab: a visually hidden native radio inside its label, so arrow keys, the
+// group name and the checked state come from the browser. The label is the 44 px target in
+// muted text (ink on hover and when checked) and wears the global focus ring (the radio is
+// sr-only, so its own outline would be invisible). Its 2 px clay underline sits on the
+// group's hairline (`-mb-px`) and grows in when checked; the transition is motion-safe only.
+const TAB_CLASS = cn(
+  "relative -mb-px flex h-11 cursor-pointer select-none items-center font-medium text-muted-foreground",
+  "transition-colors duration-150 ease-out [-webkit-tap-highlight-color:transparent] hover:text-foreground has-checked:text-foreground",
+  "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 after:bg-primary has-checked:after:scale-x-100",
+  "motion-safe:after:transition-transform motion-safe:after:duration-150 motion-safe:after:ease-out",
+  "has-focus-visible:rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-ring has-focus-visible:outline-offset-2",
 );
 
-type CampusToggleProps = { value: CampusId; onChange: (id: CampusId) => void };
+type CampusTabsProps = { value: CampusId; onChange: (id: CampusId) => void };
 
-function CampusToggle({ value, onChange }: CampusToggleProps) {
+/** Quiet editorial tabs over one hairline (DIRECTION.md § Campus tabs). */
+function CampusTabs({ value, onChange }: CampusTabsProps) {
   return (
-    <div
-      role="radiogroup"
-      aria-label="Campus"
-      className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1"
-    >
+    <div role="radiogroup" aria-label="Campus" className="flex gap-6 border-border border-b">
       {CONFIG.campuses.map((campus) => (
-        <label key={campus.id} className={SEGMENT_CLASS}>
+        <label key={campus.id} className={TAB_CLASS}>
           <input
             type="radio"
             name="campus"
@@ -93,15 +99,12 @@ export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
         </p>
       </div>
 
-      <div className="flex flex-col gap-4">
-        <CampusToggle value={campus} onChange={setCampus} />
+      <div className="flex flex-col">
+        <CampusTabs value={campus} onChange={setCampus} />
         <div className="flex flex-col">
           {letterRuns(shown).map((run) => (
             // Each button's name already says "Block B3", so the letter column is visual only.
-            <div
-              key={run.key}
-              className="grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4"
-            >
+            <div key={run.key} className={PICKER_ROW_CLASS}>
               <span
                 aria-hidden="true"
                 className="flex h-14 items-center text-label text-muted-foreground"

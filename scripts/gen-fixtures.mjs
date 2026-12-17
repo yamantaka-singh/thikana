@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Regenerate the fake campus feed in fixtures/: one file per block listed in fixtures/blocks.json
-// (24 blocks: A1-A3, B1-B5, D1-D8 on the main campus, DD1-DD9 on Adesh campus; D6 is the
-// library, which has no lecture halls, so it is not in the index and gets no file).
+// (24 blocks: A1-A3, B1-B5, D1-D8, DD1 and DD2 on the main campus, E1-E7 on Adesh campus; D6
+// is the library, which has no lecture halls, so it is not in the index and gets no file).
 //
 //   npm run gen:fixtures
 //

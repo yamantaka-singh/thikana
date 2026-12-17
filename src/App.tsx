@@ -1,7 +1,7 @@
 import { LazyMotion, MotionConfig } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { BlockPicker } from "@/components/BlockPicker";
+import { BlockPicker, PICKER_ROW_CLASS } from "@/components/BlockPicker";
 import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
 import { isLibrary, LibraryCard, withLibrary } from "@/components/Library";
 import {
@@ -358,8 +358,9 @@ export function App() {
     // the entry chunk) throws in development. Use `m.*` inside.
     <LazyMotion features={loadMotionFeatures} strict>
       <MotionConfig reducedMotion="user">
-        {/* Bottom padding: the corner group's 16 px offset + 56 px avatar + a 16 px gap. */}
-        <div className="mx-auto flex min-h-dvh w-full max-w-column flex-col px-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6">
+        {/* Bottom padding: the 96 px fade under the corner group (16 px offset + 56 px avatar
+            + 24 px of fade above it), so at the end of the scroll the last row clears it. */}
+        <div className="mx-auto flex min-h-dvh w-full max-w-column flex-col px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6">
           <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-border border-b">
             <h1 className="flex items-baseline gap-0.5 font-semibold font-serif text-display-sm">
               Thikana
@@ -545,6 +546,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
         <RoomList
           rooms={rooms}
           later={later}
+          laterKey={`${picked ?? NOW_VALUE}:${level ?? ALL_LEVELS}`}
           at={at}
           picked={picked !== null}
           nextFree={nextFree}
@@ -569,7 +571,8 @@ const SELECT_CLASS = cn(
   "hover:border-border-strong hover:bg-muted active:bg-muted",
 );
 
-const PICKER_RUN_SIZES = [3, 5, 8]; // Main campus A, B and D blocks: the real layout, so no shift.
+/** Main campus A, B, D and DD rows: the real layout, so no shift. */
+const PICKER_RUN_SIZES = [3, 5, 8, 2];
 
 function PickerSkeleton() {
   return (
@@ -579,15 +582,15 @@ function PickerSkeleton() {
         <SkeletonBar className="my-1 h-7 w-4/5" />
         <SkeletonBar className="my-1 h-4 w-3/5" />
       </div>
-      <div aria-hidden="true" className="flex flex-col gap-4">
-        {/* The campus toggle: 1 px border + 4 px padding + 44 px segment, each side. */}
-        <div className="h-[3.375rem] rounded-lg border border-border bg-card" />
+      <div aria-hidden="true" className="flex flex-col">
+        {/* The campus tabs: two 44 px labels over one hairline, 24 px apart. */}
+        <div className="flex h-11 items-center gap-6 border-border border-b">
+          <SkeletonBar className="h-4 w-24" />
+          <SkeletonBar className="h-4 w-28" />
+        </div>
         <div className="flex flex-col">
           {PICKER_RUN_SIZES.map((size) => (
-            <div
-              key={size}
-              className="grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4"
-            >
+            <div key={size} className={PICKER_ROW_CLASS}>
               <span className="flex h-14 items-center">
                 <SkeletonBar className="h-3 w-2.5" />
               </span>
