@@ -1,0 +1,459 @@
+{
+  "block": "A2",
+  "rooms": [
+    {
+      "id": "A2-101",
+      "floor": 1,
+      "kind": "lecture"
+    },
+    {
+      "id": "A2-102",
+      "floor": 1,
+      "kind": "lecture"
+    },
+    {
+      "id": "A2-203",
+      "floor": 2,
+      "kind": "lecture"
+    },
+    {
+      "id": "A2-004",
+      "floor": 0,
+      "kind": "lab"
+    }
+  ],
+  "busy": [
+    {
+      "room": "A2-101",
+      "day": 1,
+      "start": "09:00",
+      "end": "09:50",
+      "section": "PRIVATE-SEC-A2-7",
+      "subject": "PRIVATE-SUBJ-ECE110",
+      "faculty": "PRIVATE-FAC-060"
+    },
+    {
+      "room": "A2-101",
+      "day": 1,
+      "start": "10:00",
+      "end": "10:50",
+      "section": "PRIVATE-SEC-A2-8",
+      "subject": "PRIVATE-SUBJ-MECH111",
+      "faculty": "PRIVATE-FAC-061"
+    },
+    {
+      "room": "A2-101",
+      "day": 2,
+      "start": "12:00",
+      "end": "12:50",
+      "section": "PRIVATE-SEC-A2-9",
+      "subject": "PRIVATE-SUBJ-CIVIL112",
+      "faculty": "PRIVATE-FAC-062"
+    },
+    {
+      "room": "A2-101",
+      "day": 2,
+      "start": "15:00",
+      "end": "15:50",
+      "section": "PRIVATE-SEC-A2-1",
+      "subject": "PRIVATE-SUBJ-HUM113",
+      "faculty": "PRIVATE-FAC-063"
+    },
+    {
+      "room": "A2-101",
+      "day": 3,
+      "start": "10:00",
+      "end": "10:50",
+      "section": "PRIVATE-SEC-A2-2",
+      "subject": "PRIVATE-SUBJ-MATH114",
+      "faculty": "PRIVATE-FAC-064"
+    },
+    {
+      "room": "A2-101",
+      "day": 3,
+      "start": "11:00",
+      "end": "11:50",
+      "section": "PRIVATE-SEC-A2-3",
+      "subject": "PRIVATE-SUBJ-PHYS115",
+      "faculty": "PRIVATE-FAC-065"
+    },
+    {
+      "room": "A2-101",
+      "day": 3,
+      "start": "14:00",
+      "end": "14:50",
+      "section": "PRIVATE-SEC-A2-4",
+      "subject": "PRIVATE-SUBJ-CHEM116",
+      "faculty": "PRIVATE-FAC-066"
+    },
+    {
+      "room": "A2-101",
+      "day": 4,
+      "start": "09:00",
+      "end": "09:50",
+      "section": "PRIVATE-SEC-A2-5",
+      "subject": "PRIVATE-SUBJ-CSE117",
+      "faculty": "PRIVATE-FAC-067"
+    },
+    {
+      "room": "A2-101",
+      "day": 4,
+      "start": "10:00",
+      "end": "10:50",
+      "section": "PRIVATE-SEC-A2-6",
+      "subject": "PRIVATE-SUBJ-ECE118",
+      "faculty": "PRIVATE-FAC-068"
+    },
+    {
+      "room": "A2-101",
+      "day": 4,
+      "start": "15:00",
+      "end": "15:50",
+      "section": "PRIVATE-SEC-A2-7",
+      "subject": "PRIVATE-SUBJ-MECH119",
+      "faculty": "PRIVATE-FAC-069"
+    },
+    {
+      "room": "A2-101",
+      "day": 5,
+      "start": "09:00",
+      "end": "09:50",
+      "section": "PRIVATE-SEC-A2-8",
+      "subject": "PRIVATE-SUBJ-CIVIL120",
+      "faculty": "PRIVATE-FAC-070"
+    },
+    {
+      "room": "A2-101",
+      "day": 5,
+      "start": "14:00",
+      "end": "14:50",
+      "section": "PRIVATE-SEC-A2-9",
+      "subject": "PRIVATE-SUBJ-HUM121",
+      "faculty": "PRIVATE-FAC-071"
+    },
+    {
+      "room": "A2-101",
+      "day": 6,
+      "start": "14:00",
+      "end": "14:50",
+      "section": "PRIVATE-SEC-A2-1",
+      "subject": "PRIVATE-SUBJ-MATH122",
+      "faculty": "PRIVATE-FAC-072"
+    },
+    {
+      "room": "A2-102",
+      "day": 1,
+      "start": "12:00",
+      "end": "12:50",
+      "section": "PRIVATE-SEC-A2-2",
+      "subject": "PRIVATE-SUBJ-PHYS123",
+      "faculty": "PRIVATE-FAC-073"
+    },
+    {
+      "room": "A2-102",
+      "day": 1,
+      "start": "14:00",
+      "end": "14:50",
+      "section": "PRIVATE-SEC-A2-3",
+      "subject": "PRIVATE-SUBJ-CHEM124",
+      "faculty": "PRIVATE-FAC-074"
+    },
+    {
+      "room": "A2-102",
+      "day": 1,
+      "start": "15:00",
+      "end": "15:50",
+      "section": "PRIVATE-SEC-A2-4",
+      "subject": "PRIVATE-SUBJ-CSE125",
+      "faculty": "PRIVATE-FAC-075"
+    },
+    {
+      "room": "A2-102",
+      "day": 2,
+      "start": "11:00",
+      "end": "11:50",
+      "section": "PRIVATE-SEC-A2-5",
+      "subject": "PRIVATE-SUBJ-ECE126",
+      "faculty": "PRIVATE-FAC-076"
+    },
+    {
+      "room": "A2-102",
+      "day": 2,
+      "start": "14:00",
+      "end": "14:50",
+      "section": "PRIVATE-SEC-A2-6",
+      "subject": "PRIVATE-SUBJ-MECH127",
+      "faculty": "PRIVATE-FAC-077"
+    },
+    {
+      "room": "A2-102",
+      "day": 2,
+      "start": "16:00",
+      "end": "16:50",
+      "section": "PRIVATE-SEC-A2-7",
+      "subject": "PRIVATE-SUBJ-CIVIL128",
+      "faculty": "PRIVATE-FAC-078"
+    },
+    {
+      "room": "A2-102",
+      "day": 3,
+      "start": "09:00",
+      "end": "09:50",
+      "section": "PRIVATE-SEC-A2-8",
+      "subject": "PRIVATE-SUBJ-HUM129",
+      "faculty": "PRIVATE-FAC-079"
+    },
+    {
+      "room": "A2-102",
+      "day": 3,
+      "start": "11:00",
+      "end": "11:50",
+      "section": "PRIVATE-SEC-A2-9",
+      "subject": "PRIVATE-SUBJ-MATH130",
+      "faculty": "PRIVATE-FAC-080"
+    },
+    {
+      "room": "A2-102",
+      "day": 3,
+      "start": "16:00",
+      "end": "16:50",
+      "section": "PRIVATE-SEC-A2-1",
+      "subject": "PRIVATE-SUBJ-PHYS131",
+      "faculty": "PRIVATE-FAC-081"
+    },
+    {
+      "room": "A2-102",
+      "day": 4,
+      "start": "09:00",
+      "end": "09:50",
+      "section": "PRIVATE-SEC-A2-2",
+      "subject": "PRIVATE-SUBJ-CHEM132",
+      "faculty": "PRIVATE-FAC-082"
+    },
+    {
+      "room": "A2-102",
+      "day": 4,
+      "start": "11:00",
+      "end": "11:50",
+      "section": "PRIVATE-SEC-A2-3",
+      "subject": "PRIVATE-SUBJ-CSE133",
+      "faculty": "PRIVATE-FAC-083"
+    },
+    {
+      "room": "A2-102",
+      "day": 4,
+      "start": "12:00",
+      "end": "12:50",
+      "section": "PRIVATE-SEC-A2-4",
+      "subject": "PRIVATE-SUBJ-ECE134",
+      "faculty": "PRIVATE-FAC-084"
+    },
+    {
+      "room": "A2-102",
+      "day": 5,
+      "start": "11:00",
+      "end": "11:50",
+      "section": "PRIVATE-SEC-A2-5",
+      "subject": "PRIVATE-SUBJ-MECH135",
+      "faculty": "PRIVATE-FAC-085"
+    },
+    {
+      "room": "A2-102",
+      "day": 5,
+      "start": "15:00",
+      "end": "15:50",
+      "section": "PRIVATE-SEC-A2-6",
+      "subject": "PRIVATE-SUBJ-CIVIL136",
+      "faculty": "PRIVATE-FAC-086"
+    },
+    {
+      "room": "A2-102",
+      "day": 5,
+      "start": "16:00",
+      "end": "16:50",
+      "section": "PRIVATE-SEC-A2-7",
+      "subject": "PRIVATE-SUBJ-HUM137",
+      "faculty": "PRIVATE-FAC-087"
+    },
+    {
+      "room": "A2-102",
+      "day": 6,
+      "start": "09:00",
+      "end": "09:50",
+      "section": "PRIVATE-SEC-A2-8",
+      "subject": "PRIVATE-SUBJ-MATH138",
+      "faculty": "PRIVATE-FAC-088"
+    },
+    {
+      "room": "A2-203",
+      "day": 1,
+      "start": "14:00",
+      "end": "14:50",
+      "section": "PRIVATE-SEC-A2-9",
+      "subject": "PRIVATE-SUBJ-PHYS139",
+      "faculty": "PRIVATE-FAC-089"
+    },
+    {
+      "room": "A2-203",
+      "day": 1,
+      "start": "16:00",
+      "end": "16:50",
+      "section": "PRIVATE-SEC-A2-1",
+      "subject": "PRIVATE-SUBJ-CHEM140",
+      "faculty": "PRIVATE-FAC-090"
+    },
+    {
+      "room": "A2-203",
+      "day": 2,
+      "start": "10:00",
+      "end": "10:50",
+      "section": "PRIVATE-SEC-A2-2",
+      "subject": "PRIVATE-SUBJ-CSE141",
+      "faculty": "PRIVATE-FAC-091"
+    },
+    {
+      "room": "A2-203",
+      "day": 2,
+      "start": "14:00",
+      "end": "14:50",
+      "section": "PRIVATE-SEC-A2-3",
+      "subject": "PRIVATE-SUBJ-ECE142",
+      "faculty": "PRIVATE-FAC-092"
+    },
+    {
+      "room": "A2-203",
+      "day": 2,
+      "start": "15:00",
+      "end": "15:50",
+      "section": "PRIVATE-SEC-A2-4",
+      "subject": "PRIVATE-SUBJ-MECH143",
+      "faculty": "PRIVATE-FAC-093"
+    },
+    {
+      "room": "A2-203",
+      "day": 3,
+      "start": "09:00",
+      "end": "09:50",
+      "section": "PRIVATE-SEC-A2-5",
+      "subject": "PRIVATE-SUBJ-CIVIL144",
+      "faculty": "PRIVATE-FAC-094"
+    },
+    {
+      "room": "A2-203",
+      "day": 3,
+      "start": "15:00",
+      "end": "15:50",
+      "section": "PRIVATE-SEC-A2-6",
+      "subject": "PRIVATE-SUBJ-HUM145",
+      "faculty": "PRIVATE-FAC-095"
+    },
+    {
+      "room": "A2-203",
+      "day": 3,
+      "start": "16:00",
+      "end": "16:50",
+      "section": "PRIVATE-SEC-A2-7",
+      "subject": "PRIVATE-SUBJ-MATH146",
+      "faculty": "PRIVATE-FAC-096"
+    },
+    {
+      "room": "A2-203",
+      "day": 4,
+      "start": "09:00",
+      "end": "09:50",
+      "section": "PRIVATE-SEC-A2-8",
+      "subject": "PRIVATE-SUBJ-PHYS147",
+      "faculty": "PRIVATE-FAC-000"
+    },
+    {
+      "room": "A2-203",
+      "day": 4,
+      "start": "10:00",
+      "end": "10:50",
+      "section": "PRIVATE-SEC-A2-9",
+      "subject": "PRIVATE-SUBJ-CHEM148",
+      "faculty": "PRIVATE-FAC-001"
+    },
+    {
+      "room": "A2-203",
+      "day": 4,
+      "start": "14:00",
+      "end": "14:50",
+      "section": "PRIVATE-SEC-A2-1",
+      "subject": "PRIVATE-SUBJ-CSE149",
+      "faculty": "PRIVATE-FAC-002"
+    },
+    {
+      "room": "A2-203",
+      "day": 5,
+      "start": "11:00",
+      "end": "11:50",
+      "section": "PRIVATE-SEC-A2-2",
+      "subject": "PRIVATE-SUBJ-ECE100",
+      "faculty": "PRIVATE-FAC-003"
+    },
+    {
+      "room": "A2-203",
+      "day": 5,
+      "start": "12:00",
+      "end": "12:50",
+      "section": "PRIVATE-SEC-A2-3",
+      "subject": "PRIVATE-SUBJ-MECH101",
+      "faculty": "PRIVATE-FAC-004"
+    },
+    {
+      "room": "A2-203",
+      "day": 6,
+      "start": "11:00",
+      "end": "11:50",
+      "section": "PRIVATE-SEC-A2-4",
+      "subject": "PRIVATE-SUBJ-CIVIL102",
+      "faculty": "PRIVATE-FAC-005"
+    },
+    {
+      "room": "A2-004",
+      "day": 1,
+      "start": "14:00",
+      "end": "16:00",
+      "section": "PRIVATE-SEC-A2-5",
+      "subject": "PRIVATE-SUBJ-HUM103",
+      "faculty": "PRIVATE-FAC-006"
+    },
+    {
+      "room": "A2-004",
+      "day": 2,
+      "start": "10:00",
+      "end": "12:00",
+      "section": "PRIVATE-SEC-A2-6",
+      "subject": "PRIVATE-SUBJ-MATH104",
+      "faculty": "PRIVATE-FAC-007"
+    },
+    {
+      "room": "A2-004",
+      "day": 3,
+      "start": "14:00",
+      "end": "16:00",
+      "section": "PRIVATE-SEC-A2-7",
+      "subject": "PRIVATE-SUBJ-PHYS105",
+      "faculty": "PRIVATE-FAC-008"
+    },
+    {
+      "room": "A2-004",
+      "day": 4,
+      "start": "10:00",
+      "end": "12:00",
+      "section": "PRIVATE-SEC-A2-8",
+      "subject": "PRIVATE-SUBJ-CHEM106",
+      "faculty": "PRIVATE-FAC-009"
+    },
+    {
+      "room": "A2-004",
+      "day": 5,
+      "start": "14:00",
+      "end": "16:00",
+      "section": "PRIVATE-SEC-A2-9",
+      "subject": "PRIVATE-SUBJ-CSE107",
+      "faculty": "PRIVATE-FAC-010"
+    }
+  ]
+}
