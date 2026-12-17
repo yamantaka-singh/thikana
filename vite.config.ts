@@ -23,13 +23,42 @@ export default defineConfig({
         description: "Find a free classroom right now.",
         start_url: "/",
         display: "standalone",
-        background_color: "#ffffff",
-        theme_color: "#ffffff",
-        icons: [{ src: "/favicon.svg", sizes: "any", type: "image/svg+xml" }],
+        // Design tokens: cream background (src/index.css --background).
+        background_color: "#FAF9F5",
+        theme_color: "#FAF9F5",
+        // Generated from public/logo.svg by @vite-pwa/assets-generator (see git log).
+        icons: [
+          { src: "/pwa-64x64.png", sizes: "64x64", type: "image/png" },
+          { src: "/pwa-192x192.png", sizes: "192x192", type: "image/png" },
+          { src: "/pwa-512x512.png", sizes: "512x512", type: "image/png" },
+          {
+            src: "/maskable-icon-512x512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
       },
       workbox: {
+        // App shell, icons and the self-hosted woff2 fonts, so the app opens offline.
+        globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
         // Never answer API calls or Void's internal endpoints with the app shell.
         navigateFallbackDenylist: [/^\/api\//, /^\/__void\//],
+        clientsClaim: true,
+        skipWaiting: true,
+        runtimeCaching: [
+          {
+            // Show the last good block file at once (and offline), refresh behind it.
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/"),
+            handler: "StaleWhileRevalidate",
+            options: {
+              cacheName: "api",
+              // Never cache a 503 "not synced yet" or an opaque error as the last good copy.
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 20 },
+            },
+          },
+        ],
       },
     }),
   ],
