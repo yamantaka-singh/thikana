@@ -1,7 +1,8 @@
 import { AnimatePresence, m, useIsPresent } from "motion/react";
-import { type RefObject, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type FreeRoom, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
+import { HandCircle } from "./HandCircle";
 
 // One geometry for real rows and skeleton rows, so loading never shifts the page.
 // 72 px: a 28 px serif id over a 20 px floor line, with 12 px above and below.
@@ -16,10 +17,7 @@ const ROW_STAGGER_S = 0.03;
 const MAX_STAGGERED_ROWS = 8;
 const ROW_RISE_PX = 6;
 
-// The hand-drawn circle on the best room: drawn once the browser is idle after page load.
-const CIRCLE_MS = 800;
-/** [top/bottom, left/right] px: stays inside the 20 px gutter at 375 px. */
-const CIRCLE_PADDING: [number, number] = [2, 8];
+// The hand-drawn circle on the best room waits until the browser is idle after page load.
 const IDLE_TIMEOUT_MS = 1000;
 /** Where requestIdleCallback is missing (Safari), wait this long instead. */
 const IDLE_FALLBACK_MS = 200;
@@ -28,7 +26,6 @@ const IDLE_FALLBACK_MS = 200;
  * its data is fetched, and fetches do not hold `load` back.
  */
 const SETTLE_AFTER_LOAD_MS = 1000;
-const BEST_ROOM_ID = '[data-best] [data-slot="room-id"]';
 
 type RoomListProps = {
   /** From `freeRooms`: already filtered and sorted, best first. */
@@ -62,32 +59,45 @@ const prefersReducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function RoomList({ rooms, at, picked, nextFree }: RoomListProps) {
-  const listRef = useRef<HTMLUListElement>(null);
-  // Changes only when the rooms or their free-until times do, not every clock tick.
-  const listKey = rooms.map((r) => `${r.id}@${r.freeUntil}`).join(" ");
-  useBestRoomCircle(listRef, listKey);
+  const circleReady = usePageSettled();
 
   if (rooms.length === 0) return <NoRooms at={at} picked={picked} nextFree={nextFree} />;
-  const rise = prefersReducedMotion() ? 0 : ROW_RISE_PX;
+  const still = prefersReducedMotion();
   return (
     // `relative`: popLayout lifts leaving rows out of the flow, positioned against the list.
-    <ul ref={listRef} aria-label="Free rooms" className="relative border-border border-t">
+    <ul aria-label="Free rooms" className="relative border-border border-t">
       {/* initial={false}: the first list paints fully visible without waiting for
           Motion's lazy features (it is the LCP element); only later changes animate. */}
       <AnimatePresence initial={false} mode="popLayout">
         {rooms.map((room, i) => (
-          <RoomRow key={room.id} room={room} at={at} index={i} rise={rise} />
+          <RoomRow
+            key={room.id}
+            room={room}
+            at={at}
+            index={i}
+            still={still}
+            circled={circleReady && i === 0}
+          />
         ))}
       </AnimatePresence>
     </ul>
   );
 }
 
-type RoomRowProps = { room: FreeRoom; at: number; index: number; rise: number };
+type RoomRowProps = {
+  room: FreeRoom;
+  at: number;
+  index: number;
+  /** Reduced motion: rows do not rise and the circle appears whole. */
+  still: boolean;
+  /** True for the best row once the page has settled after load. */
+  circled: boolean;
+};
 
-function RoomRow({ room, at, index, rise }: RoomRowProps) {
+function RoomRow({ room, at, index, still, circled }: RoomRowProps) {
   // A leaving row fades out over the list for 180 ms; nobody should read or circle it.
   const present = useIsPresent();
+  const idRef = useRef<HTMLSpanElement>(null);
   const delay = Math.min(index, MAX_STAGGERED_ROWS - 1) * ROW_STAGGER_S;
   return (
     <m.li
@@ -95,18 +105,21 @@ function RoomRow({ room, at, index, rise }: RoomRowProps) {
       aria-hidden={!present || undefined}
       data-best={(index === 0 && present) || undefined}
       className={ROW_CLASS}
-      initial={{ opacity: 0, y: rise }}
+      initial={{ opacity: 0, y: still ? 0 : ROW_RISE_PX }}
       animate={{ opacity: 1, y: 0, transition: { ...ROW_ENTER, delay } }}
       exit={{ opacity: 0, transition: ROW_EXIT }}
     >
       {/* `relative`: the circle's SVG is positioned against this box, never the moving row. */}
       <div className="relative flex min-w-0 flex-col">
         <span
+          ref={idRef}
           data-slot="room-id"
           className="max-w-full self-start truncate font-serif text-display-sm"
         >
           {room.id}
         </span>
+        {/* Mounts fresh on each new best room, so every new best room is drawn anew. */}
+        {circled && present && <HandCircle seed={room.id} targetRef={idRef} drawOn={!still} />}
         <span className="text-muted-foreground text-sm">{floorName(room.floor)}</span>
       </div>
       <div className="flex flex-col items-end text-right">
@@ -175,48 +188,14 @@ export function afterPageLoad(task: () => void): () => void {
   return () => cancelStep();
 }
 
-type Annotation = ReturnType<typeof import("rough-notation").annotate>;
-
 /**
- * Circles the best room's id with rough-notation, loaded lazily after page load.
- * Each new list removes the old circle first; unmount removes it too.
+ * False until the page has settled after load (see `afterPageLoad`), then true for
+ * good: the first circle waits for the first paint; later best rooms circle at once.
  */
-function useBestRoomCircle(listRef: RefObject<HTMLUListElement | null>, listKey: string) {
-  useEffect(() => {
-    if (listKey === "") return;
-    let active = true;
-    let annotation: Annotation | null = null;
-    const cancelLater = afterPageLoad(() => {
-      import("rough-notation")
-        .then(({ annotate }) => {
-          const target = listRef.current?.querySelector<HTMLElement>(BEST_ROOM_ID);
-          if (!active || !target) return;
-          const still = prefersReducedMotion();
-          const clay = getComputedStyle(document.documentElement).getPropertyValue("--primary");
-          annotation = annotate(target, {
-            type: "circle",
-            color: clay.trim() || undefined,
-            strokeWidth: 1.5,
-            iterations: 1,
-            padding: CIRCLE_PADDING,
-            animate: !still,
-            animationDuration: CIRCLE_MS,
-          });
-          annotation.show();
-        })
-        // Decoration only. A chunk that fails to load (offline right after a deploy)
-        // or a browser that cannot measure SVG paths leaves the list as it was.
-        .catch(() => {
-          annotation?.remove();
-          annotation = null;
-        });
-    });
-    return () => {
-      active = false;
-      cancelLater();
-      annotation?.remove();
-    };
-  }, [listRef, listKey]);
+function usePageSettled(): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => afterPageLoad(() => setSettled(true)), []);
+  return settled;
 }
 
 function NoRooms({ at, picked, nextFree }: Omit<RoomListProps, "rooms">) {

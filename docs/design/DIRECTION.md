@@ -38,7 +38,7 @@ Headings use `text-wrap: balance` and copy uses `text-wrap: pretty`. Paragraphs 
 Clay text never sits on a background darker than `muted`.
 
 ## Motion (spec for T6; T4 only ships colour and press transitions)
-- **Durations:** 100 ms press; 150 ms hover and colour; 240 ms screen swap (picker to list, View Transition cross-fade); 320 ms list-row enter and 180 ms exit; 30 ms stagger, capped at 8 rows; 800 ms for the one hand-drawn circle on the best room, drawn once after first paint.
+- **Durations:** 100 ms press; 150 ms hover and colour; 240 ms screen swap (picker to list, View Transition cross-fade); 320 ms list-row enter and 180 ms exit; 30 ms stagger, capped at 8 rows; 800 ms for the one hand-drawn circle on the best room (our own SVG pen loop: one open clay stroke of about 1.2 turns that overshoots its start, seeded per room id), drawn once after first paint.
 - **Easing:** enter `cubic-bezier(0.22, 1, 0.36, 1)`; exit `cubic-bezier(0.4, 0, 1, 1)`; swap `cubic-bezier(0.65, 0, 0.35, 1)`.
 - **What moves:** list rows (opacity plus 6 px rise), screen swaps, the best-room circle, the press scale (0.97), and the skeleton's slow 1.6 s opacity pulse.
 - **What never moves:** the header, the wordmark, digits (no count-ups or rolling numbers), page layout (no shift between loading and loaded), and the freshness line. Nothing loops except the skeleton pulse.
