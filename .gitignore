@@ -1,0 +1,23 @@
+# dependencies and build output
+node_modules
+dist
+coverage
+test-results
+playwright-report
+.lighthouseci
+*.tsbuildinfo
+
+# secrets: local env files (only the example is tracked)
+.env
+.env.*
+!.env.example
+.dev.vars*
+
+# Void / Wrangler / Cloudflare local state (KV persistence, dev-trigger token, generated config)
+.void/
+.wrangler/
+.cloudflare/
+.void-wrangler.jsonc
+
+# OS
+.DS_Store
