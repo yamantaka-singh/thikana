@@ -53,11 +53,15 @@ export default defineConfig({
         skipWaiting: true,
         runtimeCaching: [
           {
-            // Show the last good block file at once (and offline), refresh behind it.
+            // Fresh data first: an installed app must show new blocks and tonight's timetable on
+            // the next launch, not one launch later. Offline, or after 3 s on a bad network, it
+            // falls back to the last good copy. `no-cache` skips the browser's 5-minute HTTP copy.
             urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/"),
-            handler: "StaleWhileRevalidate",
+            handler: "NetworkFirst",
             options: {
               cacheName: "api",
+              networkTimeoutSeconds: 3,
+              fetchOptions: { cache: "no-cache" },
               // Never cache a 503 "not synced yet" or an opaque error as the last good copy.
               cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 30 },

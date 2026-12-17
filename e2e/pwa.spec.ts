@@ -29,7 +29,7 @@ test("a picked block reloads offline from the service worker with the same rows"
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await page.reload();
   await expect(freeRooms(page)).toHaveText(onlineRows);
-  // StaleWhileRevalidate writes the cache after answering: wait for the stored copy.
+  // NetworkFirst writes the cache after answering: wait for the stored copy.
   await expect
     .poll(() =>
       page.evaluate(
