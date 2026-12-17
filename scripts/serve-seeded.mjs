@@ -11,8 +11,9 @@
 // Child output is piped through a redactor so no trigger credential is ever printed.
 
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,6 +21,11 @@ const HOST = "127.0.0.1";
 const DEFAULT_PORT = 4173;
 const STARTUP_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 250;
+// Backstop for a transient non-2xx or network error on the first cron trigger. The known
+// 502 ("owner of Worker is unavailable") is avoided at the source: each run gets its own
+// throwaway dev registry (see main), so a stale entry from an earlier, killed run cannot be hit.
+const CRON_ATTEMPTS = 5;
+const CRON_BACKOFF_MS = 500;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // `vite/bin/vite.js` is not in vite's package exports; locate it from package.json.
@@ -70,7 +76,7 @@ async function waitForServer(base) {
   throw new Error(`server did not start within ${STARTUP_TIMEOUT_MS} ms`);
 }
 
-async function runCron(base, worker) {
+async function triggerCron(base, worker) {
   const url = `${base}/cdn-cgi/local/explorer/api/local/scheduled?worker=${encodeURIComponent(worker.name)}`;
   const res = await fetch(url, {
     method: "POST",
@@ -83,6 +89,22 @@ async function runCron(base, worker) {
   }
   const check = await fetch(`${base}/api/blocks`);
   if (check.status !== 200) throw new Error(`/api/blocks is ${check.status} after seeding`);
+}
+
+// Retry on any failure (non-2xx, network error). Only the status or error class is
+// ever reported: no response body, URL or header is logged.
+async function runCron(base, worker) {
+  let lastMessage = "cron trigger failed";
+  for (let attempt = 1; attempt <= CRON_ATTEMPTS; attempt += 1) {
+    try {
+      await triggerCron(base, worker);
+      return;
+    } catch (error) {
+      lastMessage = error instanceof Error ? error.message : lastMessage;
+      if (attempt < CRON_ATTEMPTS) await sleep(CRON_BACKOFF_MS * attempt);
+    }
+  }
+  throw new Error(`${lastMessage} after ${CRON_ATTEMPTS} attempts`);
 }
 
 async function main() {
@@ -98,12 +120,15 @@ async function main() {
   }
   const worker = readWorkerConfig();
 
+  const registryDir = mkdtempSync(join(tmpdir(), "thikana-dev-registry-"));
+  process.on("exit", () => rmSync(registryDir, { recursive: true, force: true }));
+
   const server = spawn(
     process.execPath,
     [viteBin, "preview", "--host", HOST, "--port", String(port), "--strictPort"],
     {
       cwd: root,
-      env: { ...process.env, X_LOCAL_EXPLORER: "true" },
+      env: { ...process.env, X_LOCAL_EXPLORER: "true", CLOUDFLARE_DEV_REGISTRY_PATH: registryDir },
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
