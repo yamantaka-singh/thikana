@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Regenerate the fake campus feed in fixtures/: one file per block listed in fixtures/blocks.json
-// (25 blocks: A1-A3, B1-B5, D1-D8 on the main campus, DD1-DD9 on Adesh campus).
+// (24 blocks: A1-A3, B1-B5, D1-D8 on the main campus, DD1-DD9 on Adesh campus; D6 is the
+// library, which has no lecture halls, so it is not in the index and gets no file).
 //
 //   npm run gen:fixtures
 //
-// The block files are git-ignored (25 x 105 rooms is ~16 MB): `npm install` and `npm ci` run this
+// The block files are git-ignored (24 x 105 rooms is ~14 MB): `npm install` and `npm ci` run this
 // script as `prepare`, so a fresh checkout has them before lint, tests or a build read them.
 // Only fixtures/blocks.json is tracked.
 //
@@ -14,7 +15,7 @@
 // The output is JSON.stringify with two-space indent, exactly what `biome format` prints,
 // so `npm run lint` accepts it without a rewrite.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -147,7 +148,18 @@ function buildBlock(block) {
   return { block, rooms, busy: buildBusy(rand, block, rooms) };
 }
 
-const index = JSON.parse(readFileSync(join(FIXTURES_DIR, "blocks.json"), "utf8"));
+const INDEX_FILE = "blocks.json";
+const index = JSON.parse(readFileSync(join(FIXTURES_DIR, INDEX_FILE), "utf8"));
+
+// A block dropped from the index must not linger: the worker imports every fixtures/*.json.
+const listed = new Set(index.blocks.map(({ id }) => `${id}.json`));
+for (const name of readdirSync(FIXTURES_DIR)) {
+  if (name.endsWith(".json") && name !== INDEX_FILE && !listed.has(name)) {
+    rmSync(join(FIXTURES_DIR, name));
+    console.log(`removed ${name}: not in ${INDEX_FILE}`);
+  }
+}
+
 let total = 0;
 let taken = 0;
 for (const { id } of index.blocks) {

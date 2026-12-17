@@ -82,7 +82,7 @@ function laterLabel(room: LaterRoom): string {
 }
 
 /** False where matchMedia is missing (old browsers, jsdom): motion is then allowed. */
-const prefersReducedMotion = () =>
+export const prefersReducedMotion = (): boolean =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -328,11 +328,21 @@ export function afterPageLoad(task: () => void): () => void {
 }
 
 /** The card for "nothing to list": hairline clay dash, serif title, muted body. */
-function EmptyCard({ title, children }: { title: string; children: ReactNode }) {
+type EmptyCardProps = {
+  title: string;
+  /** The library card's title is its screen's heading; elsewhere it is a plain line. */
+  titleAs?: "p" | "h2";
+  titleId?: string;
+  children: ReactNode;
+};
+
+export function EmptyCard({ title, titleAs: Title = "p", titleId, children }: EmptyCardProps) {
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-5 py-8 tabular-nums">
       <span aria-hidden="true" className="mb-2 h-px w-8 bg-primary" />
-      <p className="font-serif text-display-sm">{title}</p>
+      <Title id={titleId} className="font-serif text-display-sm">
+        {title}
+      </Title>
       {children}
     </div>
   );

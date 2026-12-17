@@ -11,7 +11,7 @@ Requires Node.js `^24.22.0 || >=26.12.0` (Void's requirement) and npm.
 npm install          # also runs `void prepare` (.void/) and `npm run gen:fixtures` (sample feed)
 ```
 
-The sample feed in `fixtures/` (25 blocks × 105 rooms, about 14 MB) is generated, not committed: only
+The sample feed in `fixtures/` (24 blocks × 105 rooms, about 14 MB) is generated, not committed: only
 `fixtures/blocks.json` is tracked. `npm install` and `npm ci` regenerate the block files through the
 `prepare` script; run `npm run gen:fixtures` yourself after editing `fixtures/blocks.json` or
 `scripts/gen-fixtures.mjs`. The output is deterministic (fixed seed).

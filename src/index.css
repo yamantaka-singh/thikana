@@ -125,6 +125,27 @@
   --ease-swap: cubic-bezier(0.65, 0, 0.35, 1);
   --default-transition-duration: 150ms;
   --animate-skeleton: skeleton 1.6s var(--ease-swap) infinite;
+  /* The library card's "Shh.": one 560 ms wobble, like a librarian's finger. Never repeats. */
+  --animate-shh: shh 560ms var(--ease-swap) 1;
+
+  @keyframes shh {
+    0%,
+    100% {
+      rotate: 0deg;
+    }
+    20% {
+      rotate: -9deg;
+    }
+    40% {
+      rotate: 7deg;
+    }
+    60% {
+      rotate: -4deg;
+    }
+    80% {
+      rotate: 2deg;
+    }
+  }
 
   @keyframes skeleton {
     0%,

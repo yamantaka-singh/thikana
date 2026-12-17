@@ -8,7 +8,8 @@ import { App, loadMotionFeatures } from "./App";
 import { CONFIG } from "./config";
 
 const STORAGE_KEY = "thikana:block";
-const MAIN_IDS = [
+/** The main campus row tiles, D6 (the library) included. */
+const MAIN_TILES = [
   "A1",
   "A2",
   "A3",
@@ -26,8 +27,13 @@ const MAIN_IDS = [
   "D7",
   "D8",
 ];
+const LIBRARY_ID = "D6";
+const LIBRARY_NAME = "Block D6, library";
+/** Main campus blocks with lecture halls: the data index has no D6. */
+const MAIN_IDS = MAIN_TILES.filter((id) => id !== LIBRARY_ID);
 const ADESH_IDS = ["DD1", "DD2", "DD3", "DD4", "DD5", "DD6", "DD7", "DD8", "DD9"];
 const IDS = [...MAIN_IDS, ...ADESH_IDS];
+const tileName = (id: string) => (id === LIBRARY_ID ? LIBRARY_NAME : `Block ${id}`);
 const INDEX: BlockIndex = {
   updatedAt: "2026-12-17T02:00:00.000Z",
   blocks: IDS.map((id) => ({ id, name: `Block ${id}` })),
@@ -98,7 +104,7 @@ describe("App: block resolution", () => {
 
     await pickerHeading();
     const names = blockButtons().map((b) => b.getAttribute("aria-label"));
-    expect(names).toEqual(MAIN_IDS.map((id) => `Block ${id}`));
+    expect(names).toEqual(MAIN_TILES.map(tileName));
     expect(screen.getByRole("button", { name: "Block B3" }).tagName).toBe("BUTTON");
     expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
   });
@@ -284,7 +290,7 @@ describe("App: campus toggle", () => {
 
     fireEvent.click(campusRadio("Main campus"));
 
-    expect(blockButtons().map((b) => b.textContent)).toEqual(MAIN_IDS);
+    expect(blockButtons().map((b) => b.textContent)).toEqual(MAIN_TILES);
   });
 
   it("groups rows by the leading letters: DD blocks never join the D row", async () => {
@@ -326,6 +332,85 @@ describe("App: campus toggle", () => {
 
     await pickerHeading();
     expect(campusRadio("Adesh campus").checked).toBe(true);
+  });
+});
+
+describe("App: D6 is the library", () => {
+  const card = () => screen.findByRole("heading", { name: "D6 is the library" });
+
+  it("keeps a D6 tile in the D row, named as the library, though the index has no D6", async () => {
+    mockFetch();
+    render(<App />);
+    await pickerHeading();
+
+    expect(INDEX.blocks.some((b) => b.id === LIBRARY_ID)).toBe(false);
+    expect(screen.getByRole("button", { name: LIBRARY_NAME }).textContent).toBe("D6");
+    expect(rowIds("D1")).toEqual(["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"]);
+  });
+
+  it("tapping D6 shows the library joke and neither fetches nor stores a block", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    const fetchMock = mockFetch();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Block B3" });
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+    await pickerHeading();
+
+    fireEvent.click(screen.getByRole("button", { name: LIBRARY_NAME }));
+
+    expect(await card()).toBeTruthy();
+    expect(screen.getByText(/404/).textContent).toBe(
+      "Lecture halls: 404 Not Found. Quiet: 200 OK. Shh.",
+    );
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/B3"]);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("B3");
+    expect(window.location.search).toBe("");
+  });
+
+  it("Back to blocks returns to the picker with the previous block still marked", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    mockFetch();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Block B3" });
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+    await pickerHeading();
+    fireEvent.click(screen.getByRole("button", { name: LIBRARY_NAME }));
+    await card();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to blocks" }));
+
+    expect(await pickerHeading()).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Block B3" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
+    expect(screen.queryByRole("heading", { name: "D6 is the library" })).toBeNull();
+  });
+
+  it.each([
+    ["?block=D6", () => window.history.replaceState(null, "", "/?block=D6")],
+    ["a stored D6", () => window.localStorage.setItem(STORAGE_KEY, LIBRARY_ID)],
+  ])("%s opens the library card without requesting a block file", async (_label, arrange) => {
+    arrange();
+    const fetchMock = mockFetch();
+    render(<App />);
+
+    expect(await card()).toBeTruthy();
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
+  });
+
+  it("the Shh wobbles once, except under reduced motion", async () => {
+    window.localStorage.setItem(STORAGE_KEY, LIBRARY_ID);
+    mockFetch();
+    const first = render(<App />);
+    await card();
+    expect(screen.getByText("Shh.").className).toContain("animate-shh");
+    first.unmount();
+
+    stubReducedMotion();
+    render(<App />);
+    await card();
+
+    expect(screen.getByText("Shh.").className).not.toContain("animate-shh");
   });
 });
 

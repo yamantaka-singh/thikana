@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom";
 import { BlockPicker } from "@/components/BlockPicker";
 import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
+import { isLibrary, LibraryCard, withLibrary } from "@/components/Library";
 import {
   afterPageLoad,
   CampusClosed,
@@ -158,9 +159,12 @@ function setBlockParam(id: string | null): void {
   window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
 }
 
-/** `?block=` if it is in the index, else the stored block if it is, else null. Drops stale values. */
+/**
+ * `?block=` if it is in the index (or is the library), else the stored block if it is,
+ * else null. Drops stale values.
+ */
 function resolveBlock(index: BlockIndex): string | null {
-  const known = new Set(index.blocks.map((b) => b.id));
+  const known = new Set([...index.blocks.map((b) => b.id), CONFIG.library.id]);
   const fromUrl = new URLSearchParams(window.location.search).get(BLOCK_PARAM);
   if (fromUrl !== null) {
     if (known.has(fromUrl)) return fromUrl;
@@ -177,13 +181,14 @@ function resolveBlock(index: BlockIndex): string | null {
 /**
  * The block `resolveBlock` will most likely pick, so its file can load alongside the
  * index: `?block=`, else the stored block. A value that fails BLOCK_ID can never be
- * in the index, so it is skipped here and never sent to the server.
+ * in the index, so it is skipped here and never sent to the server. Nor is the library,
+ * which has no file.
  */
 function likelyBlock(): string | null {
   const fromUrl = new URLSearchParams(window.location.search).get(BLOCK_PARAM);
-  if (fromUrl !== null && BLOCK_ID.test(fromUrl)) return fromUrl;
+  if (fromUrl !== null && BLOCK_ID.test(fromUrl)) return isLibrary(fromUrl) ? null : fromUrl;
   const stored = readStoredBlock();
-  return stored !== null && BLOCK_ID.test(stored) ? stored : null;
+  return stored !== null && BLOCK_ID.test(stored) && !isLibrary(stored) ? stored : null;
 }
 
 /** Only shapes the first skeleton; the real choice waits for the index. */
@@ -195,7 +200,9 @@ type Screen =
   | { kind: "not-synced" }
   | { kind: "error"; index: BlockIndex | null; blockId: string | null }
   | { kind: "picker"; index: BlockIndex; currentId: string | null }
-  | { kind: "block"; index: BlockIndex; file: BlockFile };
+  | { kind: "block"; index: BlockIndex; file: BlockFile }
+  /** D6: no file, no fetch. `returnTo` is the block to mark when going back to the picker. */
+  | { kind: "library"; index: BlockIndex; returnTo: string | null };
 
 const blockName = (index: BlockIndex, id: string) =>
   index.blocks.find((b) => b.id === id)?.name ?? id;
@@ -234,7 +241,7 @@ export function App() {
   const ticket = useRef(0);
   // After the user picks or changes a block, the next screen's heading takes focus,
   // so keyboard and screen-reader users land where the content is. Never on first load.
-  const focusNext = useRef<"block" | "picker" | null>(null);
+  const focusNext = useRef<"block" | "picker" | "library" | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const kind = screen.kind;
 
@@ -297,6 +304,7 @@ export function App() {
     }
     const id = resolveBlock(index);
     if (id === null) setScreen({ kind: "picker", index, currentId: null });
+    else if (isLibrary(id)) setScreen({ kind: "library", index, returnTo: null });
     else await showBlock(mine, index, id, early?.id === id ? early.file : fetchBlock(id));
   }, [showBlock]);
 
@@ -307,7 +315,14 @@ export function App() {
     };
   }, [loadAll]);
 
-  const pick = (index: BlockIndex, id: string) => {
+  const pick = (index: BlockIndex, id: string, currentId: string | null) => {
+    if (isLibrary(id)) {
+      // The library has no timetable: nothing to fetch, store or put in the URL.
+      ticket.current++;
+      focusNext.current = "library";
+      withViewTransition(() => setScreen({ kind: "library", index, returnTo: currentId }));
+      return;
+    }
     focusNext.current = "block";
     storeBlock(id);
     setBlockParam(id);
@@ -315,7 +330,7 @@ export function App() {
     withViewTransition(() => void loadBlock(index, id));
   };
 
-  const changeBlock = (index: BlockIndex, currentId: string) => {
+  const changeBlock = (index: BlockIndex, currentId: string | null) => {
     ticket.current++;
     focusNext.current = "picker";
     setBlockParam(null);
@@ -385,10 +400,13 @@ export function App() {
             )}
             {screen.kind === "picker" && (
               <BlockPicker
-                blocks={screen.index.blocks}
+                blocks={withLibrary(screen.index.blocks)}
                 currentId={screen.currentId}
-                onPick={(id) => pick(screen.index, id)}
+                onPick={(id) => pick(screen.index, id, screen.currentId)}
               />
+            )}
+            {screen.kind === "library" && (
+              <LibraryCard onBack={() => changeBlock(screen.index, screen.returnTo)} />
             )}
             {screen.kind === "block" && (
               <BlockScreen

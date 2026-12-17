@@ -81,6 +81,12 @@ The home page (block picker) serves two campuses: the main campus (A, B and D bl
 - **Rows:** the grid groups by an id's leading letters (A, B, D, DD), so DD blocks get their own "DD" row and never join the D row.
 - **Loading:** the picker skeleton draws the toggle's 54 px frame, so the grid does not shift when the index arrives.
 
+## D6, the library
+D6 is the library, so the feed has no file for it, but students still look for it in the D row. The picker keeps a D6 tile there (`CONFIG.library`), styled like every tile, named "Block D6, library" for assistive tech.
+- **Tap:** no fetch, nothing stored, no `?block=`. The main area swaps (the usual 240 ms cross-fade) to one card in the empty card's look: the clay dash, the serif title "D6 is the library" (the screen's `h2`, which takes focus), and one muted line, "Lecture halls: 404 Not Found. Quiet: 200 OK. Shh." Below it an outline "Back to blocks" button returns to the picker with the previous block still marked.
+- **Motion:** "Shh." is clay, weight 500, and wobbles once (rotate −9° to 7° and settling, 560 ms, swap easing, about its baseline). Nothing else moves. Under `prefers-reduced-motion: reduce` it never gets the animation class.
+- **Deep links:** `?block=D6`, or a D6 stored by an older version, open the same card with no block request.
+
 ## Time select
 One native `<select>` sets the time (the level select beside it is described below); there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".
 - **Options:** first "Now" (value `now`; the heading above names the live time), then the lecture period starts in `CONFIG.periodStarts` (09:30, 10:20, 11:10, 12:10, 13:00, 13:55, 14:45, 15:35), labelled `HH:MM`. The slots come from `CONFIG`, never typed out in the component. "Now" follows the clock; a slot fixes the time.

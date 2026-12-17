@@ -19,6 +19,12 @@ export const CONFIG = {
     { id: "main", name: "Main campus", idPrefix: "" },
     { id: "adesh", name: "Adesh campus", idPrefix: "DD" },
   ] as const,
+  /**
+   * D6 is the library, not a lecture block: the feed has no file for it, but the picker keeps
+   * its tile (after `after`) and tapping it shows a joke instead of rooms. Source: user,
+   * "remove d6 it is star library ... a good developer joke when someone clicks d6".
+   */
+  library: { id: "D6", name: "Block D6, library", after: "D5" },
   /** Exam-week ranges (inclusive ISO dates) until the feed provides them (FR-7). */
   examWeeks: [] as { from: string; to: string }[],
   /** Rooms free for fewer minutes than this are hidden (Q17). */

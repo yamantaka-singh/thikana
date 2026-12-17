@@ -39,7 +39,6 @@ const BLOCK_IDS = [
   "D3",
   "D4",
   "D5",
-  "D6",
   "D7",
   "D8",
   "DD1",
@@ -137,7 +136,7 @@ describe("fixtures", () => {
   const rooms = raw.files.flatMap((f) => f.rooms);
   const busy = raw.files.flatMap((f) => f.busy);
 
-  it("lists exactly the 25 CU blocks in order (main campus, then Adesh DD1-DD9), one file each", () => {
+  it("lists exactly the 24 lecture blocks in order (main campus without D6, the library, then Adesh DD1-DD9), one file each", () => {
     expect(raw.index.blocks.map((b) => b.id)).toEqual(BLOCK_IDS);
     expect(raw.files.map((f) => f.block).sort()).toEqual([...BLOCK_IDS].sort());
     for (const block of raw.index.blocks) expect(block.name).toBe(`Block ${block.id}`);
@@ -224,7 +223,7 @@ describe("sync: happy path", () => {
     }
   });
 
-  it("writes the 25 block keys, then blocks, then sync", async () => {
+  it("writes the 24 block keys, then blocks, then sync", async () => {
     const put = vi.spyOn(kv, "put");
 
     await sync(fixtures(), NOW);
@@ -248,7 +247,7 @@ describe("sync: happy path", () => {
     expect(new Set(free.map((r) => r.until)).size).toBeGreaterThanOrEqual(3);
   });
 
-  it("(f) the cron handler imports the real fixtures: 25 ids in order, 25 block keys", async () => {
+  it("(f) the cron handler imports the real fixtures: 24 ids in order, 24 block keys, no D6", async () => {
     await scheduled({ cron, scheduledTime: NOW.getTime(), noRetry() {} }, {} as never, {} as never);
 
     const index = await kv.get<BlockIndex>("blocks");
@@ -258,6 +257,7 @@ describe("sync: happy path", () => {
     expect(BlockIndexSchema.safeParse(index).success).toBe(true);
     const blockKeys = BLOCK_IDS.filter((id) => rawKv(`block:${id}`) !== undefined);
     expect(blockKeys).toEqual(BLOCK_IDS);
+    expect(rawKv("block:D6")).toBeUndefined();
   });
 
   it("allows a small drop in classes", async () => {

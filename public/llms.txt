@@ -8,9 +8,9 @@ Pick your block and Thikana lists the rooms that are free now, longest free stre
 
 ## Blocks
 
-Twenty-five blocks on two campuses; a toggle on the home page switches between them.
+Twenty-four blocks with lecture halls, on two campuses; a toggle on the home page switches between them.
 
-- Main campus: A1, A2, A3, B1, B2, B3, B4, B5, D1, D2, D3, D4, D5, D6, D7 and D8.
+- Main campus: A1, A2, A3, B1, B2, B3, B4, B5, D1, D2, D3, D4, D5, D7 and D8. D6 is the library, so it has no lecture halls to list.
 - Adesh campus: DD1, DD2, DD3, DD4, DD5, DD6, DD7, DD8 and DD9.
 
 ## Campus hours
