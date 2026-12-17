@@ -41,11 +41,11 @@ No git hooks: run `npm run lint && npm run typecheck && npm test` before each co
 The timetable is imported nightly at 02:00 IST by a GitHub Actions job
 (`.github/workflows/sync.yml`), not by the Worker: on Workers Free a Worker run gets 10 ms of CPU,
 too little for the import. The job runs `npm run sync:kv` (import, validate, compare with what the
-live site serves, write `kv-bulk.json`), then `wrangler kv bulk put` writes it to KV. The Worker
+live site serves, write `kv-bulk.json`), then one `curl` to the Cloudflare KV bulk API writes it to KV. The Worker
 only serves `/api/*` from KV. If any check fails, nothing is written, the old data stays, and
 GitHub emails the failure (scheduled runs: to whoever last changed the workflow's schedule).
 
-The repository owner must add two Actions secrets (Settings → Secrets and variables → Actions):
+The repository owner must create a GitHub Environment named `production` (Settings → Environments), limit its deployment branches to `main`, and add two environment secrets to it:
 
 | Secret | Value |
 |---|---|

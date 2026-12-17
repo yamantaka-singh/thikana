@@ -27,6 +27,9 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # The Cloudflare secrets live in this environment, restricted to the main branch, so code
+    # on any other branch cannot run with them.
+    environment: production
     timeout-minutes: 15
     steps:
       - name: Check out
@@ -49,13 +52,17 @@ jobs:
         env:
           SITE_URL: https://thikana.yamantakasingh.workers.dev
 
-      # The only step that sees the Cloudflare secrets. Wrangler is pinned to an exact
-      # version because it is not a project dependency.
+      # The only step that sees the Cloudflare secrets. One curl to the KV bulk API, so no
+      # third-party package code ever runs with the token. Fails unless every key was written.
       - name: Write KV
-        run: >-
-          npx --yes wrangler@4.176.0 kv bulk put kv-bulk.json
-          --namespace-id 253087bf42b542e0a0f96cccaa86ba6a --remote
+        run: |
+          curl --silent --show-error --fail-with-body --proto '=https' --max-time 60 \
+            -X PUT "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/storage/kv/namespaces/${KV_NAMESPACE_ID}/bulk" \
+            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data-binary @kv-bulk.json > kv-result.json
+          node -e 'const r = JSON.parse(require("fs").readFileSync("kv-result.json", "utf8")); const bad = r.result?.unsuccessful_keys ?? []; if (r.success !== true || bad.length > 0) { console.error("KV write failed:", JSON.stringify(r.errors ?? []), "unsuccessful keys:", bad.length); process.exit(1); } console.log("KV write ok:", r.result?.successful_key_count ?? "?", "keys");'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WRANGLER_SEND_METRICS: "false"
+          KV_NAMESPACE_ID: 253087bf42b542e0a0f96cccaa86ba6a
