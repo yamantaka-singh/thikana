@@ -8,6 +8,7 @@
   },
   "scripts": {
     "postinstall": "void prepare",
+    "prepare": "node scripts/gen-fixtures.mjs",
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",

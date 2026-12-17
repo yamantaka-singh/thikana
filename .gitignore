@@ -7,6 +7,10 @@ playwright-report
 .lighthouseci
 *.tsbuildinfo
 
+# generated fake feed (npm run gen:fixtures, also run by npm install / npm ci); the index is tracked
+/fixtures/*.json
+!/fixtures/blocks.json
+
 # secrets: local env files (only the example is tracked)
 .env
 .env.*

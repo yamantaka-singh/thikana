@@ -80,6 +80,8 @@ type BlockFile = {
 
 The format deliberately has no field for section, subject or faculty (Q2), so that information cannot leak through the file.
 
+**Blocks and campuses.** 25 blocks on two campuses: A1–A3, B1–B5 and D1–D8 on the main campus, DD1–DD9 on Adesh campus. The format has no campus field, so the app infers it from the id (`CONFIG.campuses`: ids starting `DD` are Adesh) until the feed carries one. Both campuses use the same hours and period grid. The sample feed (`npm run gen:fixtures`, run by `npm install`) has 7 levels (0–6) of 15 rooms per block, 105 rooms each.
+
 ## Free-room rule
 
 For a chosen day and time `t`:

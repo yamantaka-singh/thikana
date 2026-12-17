@@ -72,6 +72,15 @@ Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the sc
 - **Title:** "Campus is closed" while following the clock, "Campus closed at HH:MM" at a picked time.
 - **Body:** before opening, "Lecture halls open at 09:30." plus an outline "See 09:30" button that selects the opening slot in the time select and moves focus to it. After close, "Lecture halls closed at 16:30. Back at 09:30." (or "Back Monday at 09:30." when tomorrow is closed). On Sunday, "Closed on Sundays. Back Monday at 09:30." No button after close or on Sunday: there is nothing to plan.
 
+## Campus toggle
+The home page (block picker) serves two campuses: the main campus (A, B and D blocks) and Adesh campus (DD1–DD9), a separate site. A segmented toggle above the block grid shows one campus's blocks at a time. Campuses and the id rule (ids starting `DD` are Adesh) live in `CONFIG.campuses`, never in the component. Assumption: both campuses keep the same hours and period grid.
+- **Control:** a white `--card` frame on a 1 px hairline, 10 px radius, 4 px inner padding, two equal segments 4 px apart ("Main campus | Adesh campus"). Each segment is 44 px tall with a 6 px radius, small text (14.19 px), weight 500.
+- **States:** rest is muted ink on card (5.93:1). Hover turns the text ink. The selected segment is clay text on `primary-soft` with a 1 px clay border (4.93:1), the same clay-outline language as the selected block tile, so nothing shouts. Press scales to 0.97. Focus draws the global clay ring around the whole segment.
+- **Semantics:** a `radiogroup` named "Campus" holding two native radios (visually hidden inside their labels), so arrow keys move the choice and screen readers announce "Main campus, radio button, checked, 1 of 2".
+- **Initial campus:** the campus of the current block (stored or `?block=`) when Change block opens the picker, else the main campus. The choice is not remembered on its own: picking a block remembers it.
+- **Rows:** the grid groups by an id's leading letters (A, B, D, DD), so DD blocks get their own "DD" row and never join the D row.
+- **Loading:** the picker skeleton draws the toggle's 54 px frame, so the grid does not shift when the index arrives.
+
 ## Time select
 One native `<select>` sets the time; there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".
 - **Options:** first "Now" (value `now`; the heading above names the live time), then the lecture period starts in `CONFIG.periodStarts` (09:30, 10:20, 11:10, 12:10, 13:00, 13:55, 14:45, 15:35), labelled `HH:MM`. The slots come from `CONFIG`, never typed out in the component. "Now" follows the clock; a slot fixes the time.
@@ -102,4 +111,4 @@ One `MakerCorner` group, after `<main>` on every screen (picker, loading, block,
 ## Reference cues (described, nothing copied)
 1. **A printed railway timetable:** ledger-aligned tabular figures, hairline rules, and information density without decoration.
 2. **A university-press book on uncoated cream stock:** serif display, ink-black text, and a single terracotta rubric used the way a scribe used red ink, only where the eye must land.
-3. **Campus wayfinding signage:** big, confident block letters grouped by zone (A / B / D), readable from a step away.
+3. **Campus wayfinding signage:** big, confident block letters grouped by zone (A / B / D / DD), readable from a step away.

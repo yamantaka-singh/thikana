@@ -63,6 +63,42 @@
     {
       "id": "D8",
       "name": "Block D8"
+    },
+    {
+      "id": "DD1",
+      "name": "Block DD1"
+    },
+    {
+      "id": "DD2",
+      "name": "Block DD2"
+    },
+    {
+      "id": "DD3",
+      "name": "Block DD3"
+    },
+    {
+      "id": "DD4",
+      "name": "Block DD4"
+    },
+    {
+      "id": "DD5",
+      "name": "Block DD5"
+    },
+    {
+      "id": "DD6",
+      "name": "Block DD6"
+    },
+    {
+      "id": "DD7",
+      "name": "Block DD7"
+    },
+    {
+      "id": "DD8",
+      "name": "Block DD8"
+    },
+    {
+      "id": "DD9",
+      "name": "Block DD9"
     }
   ]
 }

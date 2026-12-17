@@ -8,8 +8,13 @@ See `docs/PRD.md`, `docs/DESIGN.md` and `docs/decisions/`.
 Requires Node.js `^24.22.0 || >=26.12.0` (Void's requirement) and npm.
 
 ```sh
-npm install          # also runs `void prepare`, which generates .void/
+npm install          # also runs `void prepare` (.void/) and `npm run gen:fixtures` (sample feed)
 ```
+
+The sample feed in `fixtures/` (25 blocks × 105 rooms, about 14 MB) is generated, not committed: only
+`fixtures/blocks.json` is tracked. `npm install` and `npm ci` regenerate the block files through the
+`prepare` script; run `npm run gen:fixtures` yourself after editing `fixtures/blocks.json` or
+`scripts/gen-fixtures.mjs`. The output is deterministic (fixed seed).
 
 Local server values go in a git-ignored root `.env`; `env.ts` lists the keys. Void reads only `.env`
 and refuses to build if `.env.example`, `.env.local` or `.dev.vars` exist.
@@ -25,5 +30,6 @@ and refuses to build if `.env.example`, `.env.local` or `.dev.vars` exist.
 | `npm run lint` / `typecheck` / `test` | Biome, `tsc --noEmit`, Vitest |
 | `npm run e2e` | Playwright (starts `serve:e2e`) |
 | `npm run size` | Entry JS budget (100 KB gzipped) |
+| `npm run gen:fixtures` | Regenerate the git-ignored sample feed in `fixtures/` |
 
 No git hooks: run `npm run lint && npm run typecheck && npm test` before each commit.

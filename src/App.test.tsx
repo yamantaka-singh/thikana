@@ -8,7 +8,7 @@ import { App, loadMotionFeatures } from "./App";
 import { CONFIG } from "./config";
 
 const STORAGE_KEY = "thikana:block";
-const IDS = [
+const MAIN_IDS = [
   "A1",
   "A2",
   "A3",
@@ -26,6 +26,8 @@ const IDS = [
   "D7",
   "D8",
 ];
+const ADESH_IDS = ["DD1", "DD2", "DD3", "DD4", "DD5", "DD6", "DD7", "DD8", "DD9"];
+const IDS = [...MAIN_IDS, ...ADESH_IDS];
 const INDEX: BlockIndex = {
   updatedAt: "2026-12-17T02:00:00.000Z",
   blocks: IDS.map((id) => ({ id, name: `Block ${id}` })),
@@ -90,13 +92,13 @@ afterEach(() => {
 });
 
 describe("App: block resolution", () => {
-  it("shows the picker with all 16 blocks in index order on first run", async () => {
+  it("shows the picker with the 16 main-campus blocks in index order on first run", async () => {
     const fetchMock = mockFetch();
     render(<App />);
 
     await pickerHeading();
     const names = blockButtons().map((b) => b.getAttribute("aria-label"));
-    expect(names).toEqual(IDS.map((id) => `Block ${id}`));
+    expect(names).toEqual(MAIN_IDS.map((id) => `Block ${id}`));
     expect(screen.getByRole("button", { name: "Block B3" }).tagName).toBe("BUTTON");
     expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
   });
@@ -237,6 +239,93 @@ describe("App: block resolution", () => {
       false,
     );
     expect(screen.queryByRole("button", { name: /change block/i })).toBeNull();
+  });
+});
+
+/** The ids of the tiles in the same letter row as `id`'s tile, in DOM order. */
+function rowIds(id: string): string[] {
+  const row = screen.getByRole("button", { name: `Block ${id}` }).parentElement;
+  if (!row) throw new Error(`no row around ${id}`);
+  return within(row)
+    .getAllByRole("button")
+    .map((b) => b.textContent ?? "");
+}
+
+const campusRadio = (name: string) => {
+  const radio = screen.getByRole("radio", { name });
+  if (!(radio instanceof HTMLInputElement)) throw new Error(`${name} is not a native radio`);
+  return radio;
+};
+
+describe("App: campus toggle", () => {
+  it("offers Main campus and Adesh campus as one radio group, Main checked first", async () => {
+    mockFetch();
+    render(<App />);
+    await pickerHeading();
+
+    const group = screen.getByRole("radiogroup", { name: "Campus" });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios).toHaveLength(2);
+    expect(radios[0]).toBe(campusRadio("Main campus"));
+    expect(radios[1]).toBe(campusRadio("Adesh campus"));
+    expect(campusRadio("Main campus").checked).toBe(true);
+    expect(campusRadio("Adesh campus").checked).toBe(false);
+  });
+
+  it("switching to Adesh campus shows only DD1-DD9, and back to Main shows the rest", async () => {
+    mockFetch();
+    render(<App />);
+    await pickerHeading();
+
+    fireEvent.click(campusRadio("Adesh campus"));
+
+    expect(campusRadio("Adesh campus").checked).toBe(true);
+    expect(blockButtons().map((b) => b.textContent)).toEqual(ADESH_IDS);
+
+    fireEvent.click(campusRadio("Main campus"));
+
+    expect(blockButtons().map((b) => b.textContent)).toEqual(MAIN_IDS);
+  });
+
+  it("groups rows by the leading letters: DD blocks never join the D row", async () => {
+    mockFetch();
+    render(<App />);
+    await pickerHeading();
+
+    expect(rowIds("D1")).toEqual(["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"]);
+    fireEvent.click(campusRadio("Adesh campus"));
+
+    expect(rowIds("DD1")).toEqual(ADESH_IDS);
+    expect(screen.getByText("DD").getAttribute("aria-hidden")).toBe("true");
+    expect(screen.queryByText("D")).toBeNull();
+  });
+
+  it("opens on Adesh campus with DD3 marked when the stored block is DD3", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "DD3");
+    mockFetch();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Block DD3" });
+
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+
+    await pickerHeading();
+    expect(campusRadio("Adesh campus").checked).toBe(true);
+    expect(blockButtons().map((b) => b.textContent)).toEqual(ADESH_IDS);
+    expect(screen.getByRole("button", { name: "Block DD3" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
+  });
+
+  it("?block=DD7 opens DD7 and Change block lands on Adesh campus", async () => {
+    window.history.replaceState(null, "", "/?block=DD7");
+    mockFetch();
+    render(<App />);
+    await screen.findByRole("heading", { name: "Block DD7" });
+
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+
+    await pickerHeading();
+    expect(campusRadio("Adesh campus").checked).toBe(true);
   });
 });
 

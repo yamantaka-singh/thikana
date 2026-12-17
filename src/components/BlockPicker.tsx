@@ -1,5 +1,9 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { type CampusId, campusOf } from "@/lib/campus";
+import { cn } from "@/lib/utils";
 import type { BlockIndex } from "../../shared/types";
+import { CONFIG } from "../config";
 
 type Block = BlockIndex["blocks"][number];
 
@@ -10,26 +14,74 @@ type BlockPickerProps = {
   onPick: (id: string) => void;
 };
 
-type BlockRun = { key: string; letter: string; blocks: readonly Block[] };
+type BlockRun = { key: string; letters: string; blocks: readonly Block[] };
+
+const LEADING_LETTERS = /^[A-Z]+/;
 
 /**
- * Splits the index into consecutive runs that share a first letter (A1–A3, B1–B5, …).
- * Only consecutive runs are merged, so the DOM and tab order always equal index order.
+ * Splits the index into consecutive runs that share their leading letters (A1–A3, B1–B5,
+ * D1–D8, DD1–DD9), so DD blocks never join the D row. Only consecutive runs are merged,
+ * so the DOM and tab order always equal index order.
  */
 function letterRuns(blocks: readonly Block[]): BlockRun[] {
-  const letterAt = (i: number) => blocks[i]?.id.charAt(0);
-  const starts = blocks.flatMap((_, i) => (i === 0 || letterAt(i) !== letterAt(i - 1) ? [i] : []));
+  const lettersAt = (i: number) => LEADING_LETTERS.exec(blocks[i]?.id ?? "")?.[0] ?? "";
+  const starts = blocks.flatMap((_, i) =>
+    i === 0 || lettersAt(i) !== lettersAt(i - 1) ? [i] : [],
+  );
   return starts.map((start, n) => {
-    const letter = letterAt(start) ?? "";
+    const letters = lettersAt(start);
     return {
-      key: `${letter}-${start}`,
-      letter,
+      key: `${letters}-${start}`,
+      letters,
       blocks: blocks.slice(start, starts[n + 1] ?? blocks.length),
     };
   });
 }
 
+// One segment of the campus toggle: a visually hidden native radio inside its label, so
+// arrow keys, the group name and the checked state come from the browser. The label wears
+// the 44 px target, the clay selected state and the global focus ring (the radio itself is
+// sr-only, so its own outline would be invisible).
+const SEGMENT_CLASS = cn(
+  "flex h-11 cursor-pointer select-none items-center justify-center rounded-md border border-transparent font-medium text-muted-foreground text-sm",
+  "transition-[color,background-color,border-color,transform] duration-150 ease-out [-webkit-tap-highlight-color:transparent] motion-safe:active:scale-[0.97]",
+  "hover:text-foreground has-checked:border-primary has-checked:bg-primary-soft has-checked:text-primary",
+  "has-focus-visible:outline-2 has-focus-visible:outline-ring has-focus-visible:outline-offset-2",
+);
+
+type CampusToggleProps = { value: CampusId; onChange: (id: CampusId) => void };
+
+function CampusToggle({ value, onChange }: CampusToggleProps) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Campus"
+      className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-card p-1"
+    >
+      {CONFIG.campuses.map((campus) => (
+        <label key={campus.id} className={SEGMENT_CLASS}>
+          <input
+            type="radio"
+            name="campus"
+            value={campus.id}
+            checked={campus.id === value}
+            onChange={() => onChange(campus.id)}
+            className="sr-only"
+          />
+          {campus.name}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
+  // Opens on the current block's campus, else the first (main) one.
+  const [campus, setCampus] = useState<CampusId>(() =>
+    currentId === null ? CONFIG.campuses[0].id : campusOf(currentId).id,
+  );
+  const shown = blocks.filter((block) => campusOf(block.id).id === campus);
+
   return (
     <section aria-labelledby="picker-heading" className="flex flex-col gap-10">
       <div className="flex flex-col gap-3">
@@ -41,35 +93,38 @@ export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
         </p>
       </div>
 
-      <div className="flex flex-col">
-        {letterRuns(blocks).map((run) => (
-          // Each button's name already says "Block B3", so the letter column is visual only.
-          <div
-            key={run.key}
-            className="grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4"
-          >
-            <span
-              aria-hidden="true"
-              className="flex h-14 items-center text-label text-muted-foreground"
+      <div className="flex flex-col gap-4">
+        <CampusToggle value={campus} onChange={setCampus} />
+        <div className="flex flex-col">
+          {letterRuns(shown).map((run) => (
+            // Each button's name already says "Block B3", so the letter column is visual only.
+            <div
+              key={run.key}
+              className="grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4"
             >
-              {run.letter}
-            </span>
-            <div className="grid grid-cols-4 gap-2">
-              {run.blocks.map((block) => (
-                <Button
-                  key={block.id}
-                  variant="tile"
-                  size="tile"
-                  aria-label={block.name}
-                  aria-current={block.id === currentId ? "true" : undefined}
-                  onClick={() => onPick(block.id)}
-                >
-                  {block.id}
-                </Button>
-              ))}
+              <span
+                aria-hidden="true"
+                className="flex h-14 items-center text-label text-muted-foreground"
+              >
+                {run.letters}
+              </span>
+              <div className="grid grid-cols-4 gap-2">
+                {run.blocks.map((block) => (
+                  <Button
+                    key={block.id}
+                    variant="tile"
+                    size="tile"
+                    aria-label={block.name}
+                    aria-current={block.id === currentId ? "true" : undefined}
+                    onClick={() => onPick(block.id)}
+                  >
+                    {block.id}
+                  </Button>
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </section>
   );

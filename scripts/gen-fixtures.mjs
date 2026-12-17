@@ -1,9 +1,14 @@
 #!/usr/bin/env node
-// Regenerate the fake campus feed in fixtures/: one file per block listed in fixtures/blocks.json.
+// Regenerate the fake campus feed in fixtures/: one file per block listed in fixtures/blocks.json
+// (25 blocks: A1-A3, B1-B5, D1-D8 on the main campus, DD1-DD9 on Adesh campus).
 //
 //   npm run gen:fixtures
 //
-// Real size: 5 levels (floor 0-4) x 15 rooms per block, ids <block>-<floor><01..15>, busy
+// The block files are git-ignored (25 x 105 rooms is ~16 MB): `npm install` and `npm ci` run this
+// script as `prepare`, so a fresh checkout has them before lint, tests or a build read them.
+// Only fixtures/blocks.json is tracked.
+//
+// Real size: 7 levels (floor 0-6) x 15 rooms per block, ids <block>-<floor><01..15>, busy
 // entries on the real period grid (CONFIG.periodStarts, 50-minute periods), Mon-Sat.
 // Deterministic: a fixed seed per block, so a second run is byte-identical.
 // The output is JSON.stringify with two-space indent, exactly what `biome format` prints,
@@ -16,7 +21,7 @@ import { fileURLToPath } from "node:url";
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 
 const SEED = 0x7e1c1a; // fixed: change it and every fixture changes
-const FLOORS = 5;
+const FLOORS = 7;
 const ROOMS_PER_FLOOR = 15;
 const DAYS = [1, 2, 3, 4, 5, 6];
 const THURSDAY = 4;

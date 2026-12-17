@@ -272,7 +272,7 @@ describe("cron → route integration", () => {
     expect(cron).toBe("30 20 * * *");
   });
 
-  it("seeds the 16 CU blocks that the route then serves", async () => {
+  it("seeds the 25 CU blocks that the route then serves", async () => {
     await scheduled(
       { cron, scheduledTime: Date.parse("2026-12-17T20:30:00Z"), noRetry() {} },
       {} as never,
@@ -300,6 +300,15 @@ describe("cron → route integration", () => {
       "D6",
       "D7",
       "D8",
+      "DD1",
+      "DD2",
+      "DD3",
+      "DD4",
+      "DD5",
+      "DD6",
+      "DD7",
+      "DD8",
+      "DD9",
     ]);
     expect(body.updatedAt).toBe("2026-12-17T20:30:00.000Z");
   });

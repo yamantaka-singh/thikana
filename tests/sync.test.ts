@@ -42,6 +42,15 @@ const BLOCK_IDS = [
   "D6",
   "D7",
   "D8",
+  "DD1",
+  "DD2",
+  "DD3",
+  "DD4",
+  "DD5",
+  "DD6",
+  "DD7",
+  "DD8",
+  "DD9",
 ];
 const KNOWN_KEYS = ["blocks", "sync", ...BLOCK_IDS.map((id) => `block:${id}`)];
 const WEBHOOK = "https://alerts.example.test/hook";
@@ -128,17 +137,17 @@ describe("fixtures", () => {
   const rooms = raw.files.flatMap((f) => f.rooms);
   const busy = raw.files.flatMap((f) => f.busy);
 
-  it("lists exactly the 16 CU blocks in order, one file each", () => {
+  it("lists exactly the 25 CU blocks in order (main campus, then Adesh DD1-DD9), one file each", () => {
     expect(raw.index.blocks.map((b) => b.id)).toEqual(BLOCK_IDS);
     expect(raw.files.map((f) => f.block).sort()).toEqual([...BLOCK_IDS].sort());
     for (const block of raw.index.blocks) expect(block.name).toBe(`Block ${block.id}`);
   });
 
-  it("uses only valid ids, 5 levels of 15 rooms per block and days 1-6", () => {
+  it("uses only valid ids, 7 levels of 15 rooms per block and days 1-6", () => {
     for (const file of raw.files) {
       expect(file.block).toMatch(BLOCK_ID);
-      expect(file.rooms).toHaveLength(75);
-      for (const floor of [0, 1, 2, 3, 4]) {
+      expect(file.rooms).toHaveLength(105);
+      for (const floor of [0, 1, 2, 3, 4, 5, 6]) {
         expect(file.rooms.filter((r) => r.floor === floor)).toHaveLength(15);
       }
       for (const room of file.rooms) expect(room.id).toMatch(new RegExp(`^${file.block}-\\d{3}$`));
@@ -215,7 +224,7 @@ describe("sync: happy path", () => {
     }
   });
 
-  it("writes the 16 block keys, then blocks, then sync", async () => {
+  it("writes the 25 block keys, then blocks, then sync", async () => {
     const put = vi.spyOn(kv, "put");
 
     await sync(fixtures(), NOW);
@@ -239,7 +248,7 @@ describe("sync: happy path", () => {
     expect(new Set(free.map((r) => r.until)).size).toBeGreaterThanOrEqual(3);
   });
 
-  it("(f) the cron handler imports the real fixtures: 16 ids in order, 16 block keys", async () => {
+  it("(f) the cron handler imports the real fixtures: 25 ids in order, 25 block keys", async () => {
     await scheduled({ cron, scheduledTime: NOW.getTime(), noRetry() {} }, {} as never, {} as never);
 
     const index = await kv.get<BlockIndex>("blocks");

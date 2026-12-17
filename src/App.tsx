@@ -523,7 +523,7 @@ const TIME_SELECT_CLASS = cn(
   "hover:border-border-strong hover:bg-muted active:bg-muted",
 );
 
-const PICKER_RUN_SIZES = [3, 5, 8]; // CU's A, B and D blocks: the real layout, so no shift.
+const PICKER_RUN_SIZES = [3, 5, 8]; // Main campus A, B and D blocks: the real layout, so no shift.
 
 function PickerSkeleton() {
   return (
@@ -533,23 +533,27 @@ function PickerSkeleton() {
         <SkeletonBar className="my-1 h-7 w-4/5" />
         <SkeletonBar className="my-1 h-4 w-3/5" />
       </div>
-      <div aria-hidden="true" className="flex flex-col">
-        {PICKER_RUN_SIZES.map((size) => (
-          <div
-            key={size}
-            className="grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4"
-          >
-            <span className="flex h-14 items-center">
-              <SkeletonBar className="h-3 w-2.5" />
-            </span>
-            <div className="grid grid-cols-4 gap-2">
-              {Array.from({ length: size }, (_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders, never reordered
-                <div key={i} className="h-14 rounded-lg border border-border bg-card" />
-              ))}
+      <div aria-hidden="true" className="flex flex-col gap-4">
+        {/* The campus toggle: 1 px border + 4 px padding + 44 px segment, each side. */}
+        <div className="h-[3.375rem] rounded-lg border border-border bg-card" />
+        <div className="flex flex-col">
+          {PICKER_RUN_SIZES.map((size) => (
+            <div
+              key={size}
+              className="grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4"
+            >
+              <span className="flex h-14 items-center">
+                <SkeletonBar className="h-3 w-2.5" />
+              </span>
+              <div className="grid grid-cols-4 gap-2">
+                {Array.from({ length: size }, (_, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders, never reordered
+                  <div key={i} className="h-14 rounded-lg border border-border bg-card" />
+                ))}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   );
