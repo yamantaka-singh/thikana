@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FreeRoom, freeRooms, toMinutes } from "@/lib/freeRooms";
 import type { BlockFile } from "../../shared/types";
+import { CONFIG } from "../config";
 import { formatDuration, RoomList, RoomListSkeleton } from "./RoomList";
+
+// rough-notation draws with SVG path lengths jsdom does not have, so the
+// circle's contract is checked against a stand-in with the same API.
+const rough = vi.hoisted(() => ({ annotate: vi.fn(), show: vi.fn(), remove: vi.fn() }));
+vi.mock("rough-notation", () => ({ annotate: rough.annotate }));
 
 const THURSDAY = 4;
 
@@ -47,15 +53,24 @@ describe("RoomList", () => {
     ]);
   });
 
-  it("shows free-until time with its duration, and rest-of-day rows without one", () => {
+  it("shows free-until time with its duration, and rest-of-day rows until campus close", () => {
     const at = toMinutes("11:52");
     render(<RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />);
 
     const [allDay, until, short] = screen.getAllByRole("listitem");
     expect(allDay?.textContent).toContain("B3-204");
     expect(allDay?.textContent).toContain("Floor 2");
-    expect(allDay?.textContent).toContain("free for the rest of the day");
-    expect(allDay?.textContent).not.toContain("(");
+    // Same layout as every other row: serif close time, muted "(rest of day)" under it.
+    expect(allDay?.textContent).toContain(`free until ${CONFIG.campusClose}`);
+    expect(allDay?.textContent).toContain("(rest of day)");
+    const close = within(allDay as HTMLElement).getByText(CONFIG.campusClose);
+    expect(close.tagName).toBe("TIME");
+    expect(close.getAttribute("datetime")).toBe(CONFIG.campusClose);
+    expect(close.className).toBe(
+      within(until as HTMLElement)
+        .getByText("14:40")
+        .getAttribute("class"),
+    );
     expect(until?.textContent).toContain("free until 14:40");
     expect(until?.textContent).toContain("(2h 48m)");
     expect(short?.textContent).toContain("free until 13:00");
@@ -113,6 +128,103 @@ describe("RoomList", () => {
     const realRow = screen.getAllByRole("listitem")[0];
     for (const row of skeletonRows) expect(row.className).toBe(realRow?.className);
     expect(container.querySelector("[data-skeleton-row]")?.closest("[aria-hidden]")).toBeTruthy();
+  });
+});
+
+/** jsdom has no matchMedia: answer every reduced-motion query with `reduce`. */
+function stubReducedMotion(reduce: boolean) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: reduce && query.includes("prefers-reduced-motion"),
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }));
+}
+
+const roomIdOf = (row: HTMLElement | undefined) =>
+  row?.querySelector<HTMLElement>('[data-slot="room-id"]');
+
+describe("RoomList: best-room circle", () => {
+  beforeEach(() => {
+    for (const fn of Object.values(rough)) fn.mockReset();
+    rough.annotate.mockImplementation(() => ({ show: rough.show, remove: rough.remove }));
+    // jsdom has no requestIdleCallback either; run idle work on the next task.
+    vi.stubGlobal("requestIdleCallback", (cb: IdleRequestCallback) =>
+      window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0),
+    );
+    vi.stubGlobal("cancelIdleCallback", (id: number) => window.clearTimeout(id));
+    document.documentElement.style.setProperty("--primary", "#a94e2c");
+  });
+
+  afterEach(() => {
+    cleanup(); // unmount while the stubs still exist
+    vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty("--primary");
+  });
+
+  it("circles the best room's id in clay, without animation under reduced motion", async () => {
+    stubReducedMotion(true);
+    const at = toMinutes("11:52");
+    render(<RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />);
+
+    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+    const [target, config] = rough.annotate.mock.calls[0] ?? [];
+    expect(target).toBe(roomIdOf(screen.getAllByRole("listitem")[0]));
+    expect((target as HTMLElement).textContent).toBe("B3-204");
+    expect(config).toMatchObject({ type: "circle", color: "#a94e2c", animate: false });
+    expect(rough.show).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the circle over 800 ms when motion is allowed", async () => {
+    stubReducedMotion(false);
+    const at = toMinutes("11:52");
+    render(<RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />);
+
+    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+    expect(rough.annotate.mock.calls[0]?.[1]).toMatchObject({
+      animate: true,
+      animationDuration: 800,
+    });
+  });
+
+  it("removes the old circle before circling a new best room, and on unmount", async () => {
+    stubReducedMotion(true);
+    const morning = toMinutes("11:52");
+    const afternoon = toMinutes("14:00");
+    const { rerender, unmount } = render(
+      <RoomList rooms={freeRooms(B3, THURSDAY, morning)} at={morning} picked nextFree={null} />,
+    );
+    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <RoomList rooms={freeRooms(B3, THURSDAY, afternoon)} at={afternoon} picked nextFree={null} />,
+    );
+
+    expect(rough.remove).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(2));
+    const target = rough.annotate.mock.calls[1]?.[0] as HTMLElement;
+    expect(target.textContent).toBe("B3-101");
+    expect(target).toBe(roomIdOf(screen.getAllByRole("listitem")[0]));
+    expect(rough.remove.mock.invocationCallOrder[0]).toBeLessThan(
+      rough.annotate.mock.invocationCallOrder[1] ?? 0,
+    );
+
+    unmount();
+    expect(rough.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("never throws when matchMedia and requestIdleCallback are missing", async () => {
+    vi.stubGlobal("matchMedia", undefined);
+    vi.stubGlobal("requestIdleCallback", undefined);
+    const at = toMinutes("11:52");
+    render(<RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />);
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
   });
 });
 

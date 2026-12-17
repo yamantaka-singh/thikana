@@ -474,6 +474,81 @@ describe("App: freshness", () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// T6: motion must degrade to plain updates
+// ---------------------------------------------------------------------------
+
+/** jsdom has no matchMedia: report `prefers-reduced-motion: reduce`. */
+function stubReducedMotion() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("prefers-reduced-motion"),
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }));
+}
+
+describe("App: motion fallbacks", () => {
+  it("with reduced motion and no View Transitions API, rows render and blocks switch", async () => {
+    stubReducedMotion();
+    expect("startViewTransition" in document).toBe(false);
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    mockFetch({ block: (url) => json(url.endsWith("/B3") ? B3 : blockFile("D1")) });
+    render(<App />);
+    await screen.findByRole("heading", { name: "Block B3" });
+    expect(rowLabels()).toEqual([
+      "B3-204, floor 2, free for the rest of the day",
+      "B3-102, floor 1, free until 14:40",
+      "B3-101, floor 1, free until 13:00",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+    await pickerHeading();
+    fireEvent.click(screen.getByRole("button", { name: "Block D1" }));
+
+    await screen.findByRole("heading", { name: "Block D1" });
+    expect(rowLabels()).toEqual([
+      "D1-100, floor 1, free for the rest of the day",
+      "D1-101, floor 1, free for the rest of the day",
+      "D1-102, floor 1, free for the rest of the day",
+    ]);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("D1");
+  });
+
+  it("swaps picker and list inside document.startViewTransition when it exists", async () => {
+    const startViewTransition = vi.fn((update: () => void) => {
+      update();
+      const done = Promise.resolve();
+      return { finished: done, ready: done, updateCallbackDone: done, skipTransition() {} };
+    });
+    Object.defineProperty(document, "startViewTransition", {
+      value: startViewTransition,
+      configurable: true,
+    });
+    try {
+      await openB3();
+
+      fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+
+      expect(startViewTransition).toHaveBeenCalledTimes(1);
+      // flushSync: the picker is in the DOM by the time the transition's callback returns.
+      expect(screen.getByRole("heading", { name: "Which block are you in?" })).toBeTruthy();
+
+      fireEvent.click(screen.getByRole("button", { name: "Block B3" }));
+
+      expect(startViewTransition).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("Loading timetable")).toBeTruthy();
+      expect(await screen.findByRole("heading", { name: "Block B3" })).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(document, "startViewTransition");
+    }
+  });
+});
+
 describe("App: loading and focus", () => {
   it("while the block file loads, shows room-row skeletons and no list", async () => {
     window.localStorage.setItem(STORAGE_KEY, "B3");

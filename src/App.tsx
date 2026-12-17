@@ -1,4 +1,6 @@
+import { LazyMotion, MotionConfig } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { BlockPicker } from "@/components/BlockPicker";
 import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
 import { RoomList, RoomListSkeleton, SkeletonBar } from "@/components/RoomList";
@@ -185,6 +187,27 @@ const blockName = (index: BlockIndex, id: string) =>
 /** The feed's exam weeks when it sends them, else the configured ones (FR-7). */
 const examWeeksOf = (index: BlockIndex): ExamWeeks => index.examWeeks ?? CONFIG.examWeeks;
 
+// ---------------------------------------------------------------------------
+// Motion (DIRECTION.md § Motion)
+// ---------------------------------------------------------------------------
+
+/** Motion's DOM features live in their own chunk, fetched when the app mounts. */
+const loadMotionFeatures = () => import("./motionFeatures").then((mod) => mod.default);
+
+/**
+ * Runs a screen swap inside a View Transition (the 240 ms cross-fade in index.css)
+ * where the browser has one; elsewhere it is a plain state update.
+ */
+function withViewTransition(update: () => void): void {
+  if (typeof document.startViewTransition !== "function") {
+    update();
+    return;
+  }
+  const transition = document.startViewTransition(() => flushSync(update));
+  // `ready` rejects when a newer swap skips this one; the DOM update still applies.
+  transition.ready.catch(() => {});
+}
+
 export function App() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading", index: null, blockId: null });
   // Each load takes a ticket; answers to an older ticket are ignored.
@@ -255,14 +278,15 @@ export function App() {
     focusNext.current = "block";
     storeBlock(id);
     setBlockParam(id);
-    void loadBlock(index, id);
+    // loadBlock shows the block skeleton synchronously, so the swap lands on it.
+    withViewTransition(() => void loadBlock(index, id));
   };
 
   const changeBlock = (index: BlockIndex, currentId: string) => {
     ticket.current++;
     focusNext.current = "picker";
     setBlockParam(null);
-    setScreen({ kind: "picker", index, currentId });
+    withViewTransition(() => setScreen({ kind: "picker", index, currentId }));
   };
 
   const retry = () => {
@@ -282,56 +306,67 @@ export function App() {
         : null;
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-column flex-col px-5 sm:px-6">
-      <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-border border-b">
-        <h1 className="flex items-baseline gap-0.5 font-semibold font-serif text-display-sm">
-          Thikana
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
-        </h1>
-        {chosen && (
-          <Button variant="outline" size="sm" onClick={() => changeBlock(chosen.index, chosen.id)}>
-            <span className="font-serif text-base">{chosen.id}</span>{" "}
-            <span aria-hidden="true" className="h-4 w-px bg-border" />
-            Change block
-          </Button>
-        )}
-      </header>
+    // `strict`: a stray `motion.*` component (which would pull every feature into
+    // the entry chunk) throws in development. Use `m.*` inside.
+    <LazyMotion features={loadMotionFeatures} strict>
+      <MotionConfig reducedMotion="user">
+        <div className="mx-auto flex min-h-dvh w-full max-w-column flex-col px-5 sm:px-6">
+          <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-border border-b">
+            <h1 className="flex items-baseline gap-0.5 font-semibold font-serif text-display-sm">
+              Thikana
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
+            </h1>
+            {chosen && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => changeBlock(chosen.index, chosen.id)}
+              >
+                <span className="font-serif text-base">{chosen.id}</span>{" "}
+                <span aria-hidden="true" className="h-4 w-px bg-border" />
+                Change block
+              </Button>
+            )}
+          </header>
 
-      <main ref={mainRef} aria-busy={screen.kind === "loading"} className="flex-1 pt-10 pb-16">
-        {screen.kind === "loading" &&
-          (screen.blockId || (!screen.index && hasBlockHint()) ? (
-            <BlockSkeleton index={screen.index} />
-          ) : (
-            <PickerSkeleton />
-          ))}
-        {screen.kind === "not-synced" && (
-          <StatePanel role="status" title="No timetable yet">
-            Thikana loads the timetable from the university each night. Check back tomorrow morning.
-          </StatePanel>
-        )}
-        {screen.kind === "error" && (
-          <StatePanel
-            role="alert"
-            title="Can’t reach Thikana. Check your connection."
-            action={<Button onClick={retry}>Retry</Button>}
-          />
-        )}
-        {screen.kind === "picker" && (
-          <BlockPicker
-            blocks={screen.index.blocks}
-            currentId={screen.currentId}
-            onPick={(id) => pick(screen.index, id)}
-          />
-        )}
-        {screen.kind === "block" && (
-          <BlockScreen
-            name={blockName(screen.index, screen.file.block)}
-            file={screen.file}
-            examWeeks={examWeeksOf(screen.index)}
-          />
-        )}
-      </main>
-    </div>
+          <main ref={mainRef} aria-busy={screen.kind === "loading"} className="flex-1 pt-10 pb-16">
+            {screen.kind === "loading" &&
+              (screen.blockId || (!screen.index && hasBlockHint()) ? (
+                <BlockSkeleton index={screen.index} />
+              ) : (
+                <PickerSkeleton />
+              ))}
+            {screen.kind === "not-synced" && (
+              <StatePanel role="status" title="No timetable yet">
+                Thikana loads the timetable from the university each night. Check back tomorrow
+                morning.
+              </StatePanel>
+            )}
+            {screen.kind === "error" && (
+              <StatePanel
+                role="alert"
+                title="Can’t reach Thikana. Check your connection."
+                action={<Button onClick={retry}>Retry</Button>}
+              />
+            )}
+            {screen.kind === "picker" && (
+              <BlockPicker
+                blocks={screen.index.blocks}
+                currentId={screen.currentId}
+                onPick={(id) => pick(screen.index, id)}
+              />
+            )}
+            {screen.kind === "block" && (
+              <BlockScreen
+                name={blockName(screen.index, screen.file.block)}
+                file={screen.file}
+                examWeeks={examWeeksOf(screen.index)}
+              />
+            )}
+          </main>
+        </div>
+      </MotionConfig>
+    </LazyMotion>
   );
 }
 
