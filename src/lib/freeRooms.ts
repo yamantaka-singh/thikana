@@ -76,6 +76,39 @@ function assertTime(t: number): void {
   }
 }
 
+type Interval = { start: number; end: number };
+
+/** Each room's classes on `day`, in minutes, parsed once per call. */
+function intervalsByRoom(file: BlockFile, day: number): Map<string, Interval[]> {
+  const byRoom = new Map<string, Interval[]>();
+  for (const b of file.busy) {
+    if (b.day !== day) continue;
+    const list = byRoom.get(b.room) ?? [];
+    list.push({ start: toMinutes(b.start), end: toMinutes(b.end) });
+    byRoom.set(b.room, list);
+  }
+  return byRoom;
+}
+
+const isBusyAt = (intervals: readonly Interval[], m: number) =>
+  intervals.some((i) => i.start <= m && m < i.end);
+
+/**
+ * The one definition of "free": where a room with these classes is listed at minute
+ * `m` (m < close), the minute it stays free until, capped at close; otherwise null
+ * (busy at `m`, or free for fewer than `CONFIG.minFreeMinutes`).
+ */
+function freeUntilAt(intervals: readonly Interval[], m: number, close: number): number | null {
+  if (isBusyAt(intervals, m)) return null;
+  let next = Number.POSITIVE_INFINITY;
+  for (const i of intervals) if (i.start > m && i.start < next) next = i.start;
+  // A class at or after close does not shorten the room's day.
+  const until = Math.min(next, close);
+  return until - m >= CONFIG.minFreeMinutes ? until : null;
+}
+
+const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
 /**
  * Rooms free at minute `t` on `day`, per PRD §6.4, free-until capped at campus close.
  * Sorted free-until desc, then id asc. Callers must pass `t` in [0,1440).
@@ -86,30 +119,88 @@ export function freeRooms(file: BlockFile, day: number, t: number): FreeRoom[] {
   const close = toMinutes(CONFIG.campusClose);
   if (t >= close) return [];
 
-  // Parse each room's intervals for the day once.
-  const byRoom = new Map<string, { start: number; end: number }[]>();
-  for (const b of file.busy) {
-    if (b.day !== day) continue;
-    const list = byRoom.get(b.room) ?? [];
-    list.push({ start: toMinutes(b.start), end: toMinutes(b.end) });
-    byRoom.set(b.room, list);
-  }
-
+  const byRoom = intervalsByRoom(file, day);
   const rows: (FreeRoom & { until: number })[] = [];
   for (const room of file.rooms) {
-    const intervals = byRoom.get(room.id) ?? [];
-    if (intervals.some((i) => i.start <= t && t < i.end)) continue;
-    let next = Number.POSITIVE_INFINITY;
-    for (const i of intervals) if (i.start > t && i.start < next) next = i.start;
-    // A class at or after close does not shorten the room's day.
-    const restOfDay = next >= close;
-    const until = Math.min(next, close);
-    if (until - t < CONFIG.minFreeMinutes) continue;
+    const until = freeUntilAt(byRoom.get(room.id) ?? [], t, close);
+    if (until === null) continue;
+    const restOfDay = until === close;
     rows.push({ id: room.id, floor: room.floor, freeUntil: toHHMM(until), restOfDay, until });
   }
 
-  rows.sort((a, b) => b.until - a.until || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  rows.sort((a, b) => b.until - a.until || byId(a, b));
   return rows.map(({ until: _until, ...row }) => row);
+}
+
+export type BusyRoom = { id: string; floor: number } & (
+  | {
+      /** `HH:MM`: the first minute the room is listed as free again (a class end). */
+      freeAt: string;
+      /** `HH:MM`: the class start that ends that gap, or campus close. */
+      freeUntil: string;
+      /** True when the gap runs to campus close. */
+      restOfDay: boolean;
+    }
+  /** No gap of at least `CONFIG.minFreeMinutes` before close: busy for the rest of the day. */
+  | { freeAt: null; freeUntil: null; restOfDay: false }
+);
+
+/**
+ * Rooms busy at minute `t` on `day`, each with its next real gap: the first class end
+ * at or after `t` at which `freeRooms` would list the room. Back-to-back and
+ * overlapping classes merge (an end inside another class is still busy) and gaps
+ * shorter than `CONFIG.minFreeMinutes` are skipped. Sorted free-at asc (rooms busy
+ * for the rest of the day last), then id asc. Callers must pass `t` in [0,1440).
+ */
+export function busyRooms(file: BlockFile, day: number, t: number): BusyRoom[] {
+  assertDay(day);
+  assertTime(t);
+  const close = toMinutes(CONFIG.campusClose);
+  if (t >= close) return [];
+
+  const byRoom = intervalsByRoom(file, day);
+  const rows: { row: BusyRoom; at: number }[] = [];
+  for (const room of file.rooms) {
+    const intervals = byRoom.get(room.id) ?? [];
+    if (!isBusyAt(intervals, t)) continue;
+    const base = { id: room.id, floor: room.floor };
+    const gap = nextGap(intervals, t, close);
+    rows.push(
+      gap === null
+        ? { row: { ...base, freeAt: null, freeUntil: null, restOfDay: false }, at: close }
+        : {
+            row: {
+              ...base,
+              freeAt: toHHMM(gap.at),
+              freeUntil: toHHMM(gap.until),
+              restOfDay: gap.until === close,
+            },
+            at: gap.at,
+          },
+    );
+  }
+
+  // Gaps start before close, so `at: close` sorts busy-all-day rooms last.
+  rows.sort((a, b) => a.at - b.at || byId(a.row, b.row));
+  return rows.map(({ row }) => row);
+}
+
+/**
+ * The first gap after `t` that `freeRooms` would list. A busy room only becomes free
+ * at a class end, and within one free stretch the gap only shrinks, so checking the
+ * ends in order finds the earliest listed minute.
+ */
+function nextGap(
+  intervals: readonly Interval[],
+  t: number,
+  close: number,
+): { at: number; until: number } | null {
+  const ends = new Set(intervals.map((i) => i.end).filter((e) => e > t && e < close));
+  for (const end of [...ends].sort((a, b) => a - b)) {
+    const until = freeUntilAt(intervals, end, close);
+    if (until !== null) return { at: end, until };
+  }
+  return null;
 }
 
 /**

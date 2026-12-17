@@ -487,6 +487,43 @@ describe("App: no free rooms", () => {
   });
 });
 
+describe("App: busy rooms", () => {
+  const busyLabels = () =>
+    within(screen.getByRole("list", { name: "Busy rooms" }))
+      .getAllByRole("listitem")
+      .map((li) => li.getAttribute("aria-label"));
+
+  it("lists busy rooms under 'Busy now' with when each frees, and follows a picked time", async () => {
+    await openB3();
+
+    expect(screen.getByText("Busy now")).toBeTruthy();
+    expect(busyLabels()).toEqual(["B3-205, floor 2, busy, free at 12:20 until 15:00"]);
+
+    fireEvent.change(timeInput(), { target: { value: "15:10" } });
+
+    expect(screen.getByText("Busy at 15:10")).toBeTruthy();
+    expect(busyLabels()).toEqual([
+      "B3-102, floor 1, busy, free at 15:30 for the rest of the day",
+      "B3-205, floor 2, busy, free at 15:50 for the rest of the day",
+    ]);
+
+    fireEvent.change(timeInput(), { target: { value: "14:00" } });
+
+    expect(screen.queryByRole("list", { name: "Busy rooms" })).toBeNull();
+  });
+
+  it("shows the busy list under the empty card when nothing is free", async () => {
+    await openB3({
+      ...B3,
+      rooms: [{ id: "B3-101", floor: 1 }],
+      busy: [{ room: "B3-101", day: 4, start: "11:00", end: "12:30" }],
+    });
+
+    expect(screen.getByText("No rooms free right now")).toBeTruthy();
+    expect(busyLabels()).toEqual(["B3-101, floor 1, busy, free at 12:30 for the rest of the day"]);
+  });
+});
+
 describe("App: freshness", () => {
   it("shows the footer with the block file's age", async () => {
     await openB3();

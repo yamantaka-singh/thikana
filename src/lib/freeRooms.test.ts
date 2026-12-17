@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BlockFile } from "../../shared/types";
 import { CONFIG } from "../config";
-import { campusNow, freeRooms, nextFreeAt, toHHMM, toMinutes } from "./freeRooms";
+import { busyRooms, campusNow, freeRooms, nextFreeAt, toHHMM, toMinutes } from "./freeRooms";
 
 type Busy = BlockFile["busy"][number];
 
@@ -408,6 +408,281 @@ describe("minute-scan oracle", () => {
       { id: "B3-104", floor: 4, freeUntil: "16:00", restOfDay: false },
       { id: "B3-102", floor: 2, freeUntil: "13:00", restOfDay: false },
       { id: "B3-105", floor: 5, freeUntil: "13:00", restOfDay: false },
+    ]);
+  });
+});
+
+describe("busyRooms", () => {
+  const at = (hhmm: string) => toMinutes(hhmm);
+
+  it("gives the next real gap: busy 09-10 and 12-13, at 09:30 free at 10:00 until 12:00", () => {
+    const file = block(
+      ["B3-101"],
+      [thu("B3-101", "09:00", "10:00"), thu("B3-101", "12:00", "13:00")],
+    );
+    expect(busyRooms(file, THU, at("09:30"))).toEqual([
+      { id: "B3-101", floor: 1, freeAt: "10:00", freeUntil: "12:00", restOfDay: false },
+    ]);
+    // The second class: free from its end until close.
+    expect(busyRooms(file, THU, at("12:00"))).toEqual([
+      { id: "B3-101", floor: 1, freeAt: "13:00", freeUntil: "18:00", restOfDay: true },
+    ]);
+  });
+
+  it("merges back-to-back classes: 10-11 then 11-12 is free at 12:00", () => {
+    const file = block(
+      ["B3-101"],
+      [thu("B3-101", "10:00", "11:00"), thu("B3-101", "11:00", "12:00")],
+    );
+    expect(busyRooms(file, THU, at("10:30"))[0]?.freeAt).toBe("12:00");
+    expect(busyRooms(file, THU, at("11:00"))[0]?.freeAt).toBe("12:00");
+  });
+
+  it("merges overlapping classes: 10-11:30 with 11-12 is free at 12:00", () => {
+    const file = block(
+      ["B3-101"],
+      [thu("B3-101", "11:00", "12:00"), thu("B3-101", "10:00", "11:30")],
+    );
+    expect(busyRooms(file, THU, at("10:15"))).toEqual([
+      { id: "B3-101", floor: 1, freeAt: "12:00", freeUntil: "18:00", restOfDay: true },
+    ]);
+  });
+
+  it("skips a 10 minute gap and lands on the next real gap", () => {
+    const file = block(
+      ["B3-101"],
+      [
+        thu("B3-101", "09:00", "10:00"),
+        thu("B3-101", "10:10", "11:00"),
+        thu("B3-101", "13:00", "14:00"),
+      ],
+    );
+    expect(busyRooms(file, THU, at("09:30"))).toEqual([
+      { id: "B3-101", floor: 1, freeAt: "11:00", freeUntil: "13:00", restOfDay: false },
+    ]);
+  });
+
+  it("counts a gap of exactly 15 minutes and skips one of 14", () => {
+    const fifteen = block(
+      ["B3-101"],
+      [thu("B3-101", "09:00", "10:00"), thu("B3-101", "10:15", "11:00")],
+    );
+    expect(busyRooms(fifteen, THU, at("09:30"))[0]).toMatchObject({
+      freeAt: "10:00",
+      freeUntil: "10:15",
+    });
+    const fourteen = block(
+      ["B3-101"],
+      [thu("B3-101", "09:00", "10:00"), thu("B3-101", "10:14", "11:00")],
+    );
+    expect(busyRooms(fourteen, THU, at("09:30"))[0]).toMatchObject({
+      freeAt: "11:00",
+      freeUntil: "18:00",
+    });
+  });
+
+  it("is busy for the rest of the day when the last class ends at 17:50", () => {
+    const file = block(["B3-101"], [thu("B3-101", "16:00", "17:50")]);
+    expect(busyRooms(file, THU, at("16:30"))).toEqual([
+      { id: "B3-101", floor: 1, freeAt: null, freeUntil: null, restOfDay: false },
+    ]);
+  });
+
+  it("is busy for the rest of the day when a class ends at or after close", () => {
+    const atClose = block(["B3-101"], [thu("B3-101", "16:00", "18:00")]);
+    expect(busyRooms(atClose, THU, at("17:00"))[0]?.freeAt).toBeNull();
+    const pastClose = block(["B3-101"], [thu("B3-101", "17:00", "19:00")]);
+    expect(busyRooms(pastClose, THU, at("17:30"))[0]?.freeAt).toBeNull();
+  });
+
+  it("still finds a 15 minute gap right before close", () => {
+    const file = block(["B3-101"], [thu("B3-101", "16:00", "17:45")]);
+    expect(busyRooms(file, THU, at("17:00"))[0]).toMatchObject({
+      freeAt: "17:45",
+      freeUntil: "18:00",
+      restOfDay: true,
+    });
+  });
+
+  it("returns nothing at or after campus close", () => {
+    const file = block(["B3-101"], [thu("B3-101", "17:00", "20:00")]);
+    expect(busyRooms(file, THU, CLOSE)).toEqual([]);
+    expect(busyRooms(file, THU, at("18:30"))).toEqual([]);
+    expect(busyRooms(file, THU, 1439)).toEqual([]);
+  });
+
+  it("never lists a free room, nor one between classes", () => {
+    const file = block(
+      ["B3-101", "B3-102", "B3-103"],
+      [
+        thu("B3-101", "09:00", "10:00"),
+        thu("B3-102", "10:00", "11:00"), // starts at t: busy
+        thu("B3-103", "08:00", "10:00"), // ends at t: free
+      ],
+    );
+    expect(ids(busyRooms(file, THU, at("10:00")))).toEqual(["B3-102"]);
+    expect(busyRooms(block(["B3-101"], []), THU, at("10:00"))).toEqual([]);
+  });
+
+  it("sorts by free-at ascending, rest-of-day-busy last, then id ascending", () => {
+    const file = block(
+      ["B3-105", "B3-104", "B3-103", "B3-102", "B3-101"],
+      [
+        thu("B3-101", "09:00", "17:50"), // null
+        thu("B3-102", "09:00", "11:00"),
+        thu("B3-103", "09:00", "10:00"),
+        thu("B3-104", "09:00", "11:00"),
+        thu("B3-105", "09:00", "18:00"), // null
+      ],
+    );
+    expect(busyRooms(file, THU, at("09:30")).map((r) => [r.id, r.freeAt])).toEqual([
+      ["B3-103", "10:00"],
+      ["B3-102", "11:00"],
+      ["B3-104", "11:00"],
+      ["B3-101", null],
+      ["B3-105", null],
+    ]);
+  });
+
+  it("ignores other days and unlisted rooms", () => {
+    const file = block(
+      ["B3-101"],
+      [{ room: "B3-101", day: 5, start: "09:00", end: "17:00" }, thu("B3-999", "09:00", "17:00")],
+    );
+    expect(busyRooms(file, THU, at("10:00"))).toEqual([]);
+    expect(busyRooms(file, 5, at("10:00"))[0]?.freeAt).toBe("17:00");
+  });
+
+  it("rejects an out-of-range day or time", () => {
+    const file = block(["B3-101"], []);
+    expect(() => busyRooms(file, 0, 600)).toThrow(RangeError);
+    expect(() => busyRooms(file, 8, 600)).toThrow(RangeError);
+    expect(() => busyRooms(file, THU, -1)).toThrow(RangeError);
+    expect(() => busyRooms(file, THU, 1440)).toThrow(RangeError);
+    expect(() => busyRooms(file, THU, Number.NaN)).toThrow(RangeError);
+  });
+});
+
+describe("busyRooms minute-scan oracle", () => {
+  // Fixture-like Thursday: B3's real timetable plus merges, short gaps,
+  // late finishes and a decoy on another day.
+  const sample = block(
+    ["B3-101", "B3-102", "B3-204", "B3-205", "B3-301", "B3-302", "B3-303", "B3-304", "B3-305"],
+    [
+      thu("B3-101", "09:00", "09:50"),
+      thu("B3-101", "13:00", "13:50"),
+      thu("B3-102", "10:00", "11:00"),
+      thu("B3-102", "11:00", "11:50"), // back-to-back
+      thu("B3-102", "14:40", "15:30"),
+      thu("B3-205", "11:30", "12:20"),
+      thu("B3-205", "15:00", "15:50"),
+      thu("B3-301", "09:00", "10:30"),
+      thu("B3-301", "10:00", "11:15"), // overlapping
+      thu("B3-301", "11:25", "12:00"), // 10 minute gap before it
+      thu("B3-301", "12:14", "13:00"), // 14 minute gap before it
+      thu("B3-302", "08:00", "17:50"), // ends 10 minutes before close
+      thu("B3-303", "16:00", "18:00"), // ends at close
+      thu("B3-304", "17:00", "19:00"), // runs past close
+      thu("B3-305", "09:00", "09:30"),
+      thu("B3-305", "09:45", "10:30"), // exactly 15 minutes between
+      { room: "B3-204", day: 2, start: "08:00", end: "18:00" },
+    ],
+  );
+
+  /** Independent reference: busy and class-start flags per room per minute. */
+  function minuteFlags(file: BlockFile, day: number) {
+    const flags = new Map<string, { busy: boolean[]; starts: boolean[] }>();
+    for (const room of file.rooms) {
+      const busy = new Array<boolean>(1440).fill(false);
+      const starts = new Array<boolean>(1440).fill(false);
+      for (const b of file.busy) {
+        if (b.room !== room.id || b.day !== day) continue;
+        const s = toMinutes(b.start);
+        starts[s] = true;
+        for (let m = s; m < toMinutes(b.end); m++) busy[m] = true;
+      }
+      flags.set(room.id, { busy, starts });
+    }
+    return flags;
+  }
+
+  /** Free-until for a room at minute m by scanning, or null if busy, closed or too short. */
+  function oracleUntil(f: { busy: boolean[]; starts: boolean[] }, m: number): number | null {
+    if (m >= CLOSE || f.busy[m]) return null;
+    let until = CLOSE;
+    for (let k = m + 1; k < CLOSE; k++) {
+      if (f.starts[k]) {
+        until = k;
+        break;
+      }
+    }
+    return until - m >= CONFIG.minFreeMinutes ? until : null;
+  }
+
+  it("matches a minute scan for every busy room at every minute, and agrees with freeRooms", () => {
+    const flags = minuteFlags(sample, THU);
+    let withGap = 0;
+    let restOfDayBusy = 0;
+    for (let t = 0; t < 1440; t++) {
+      const expected: { id: string; freeAt: number | null; until: number | null }[] = [];
+      if (t < CLOSE) {
+        for (const room of sample.rooms) {
+          const f = flags.get(room.id);
+          if (!f?.busy[t]) continue;
+          let freeAt: number | null = null;
+          let until: number | null = null;
+          for (let m = t; m < CLOSE && freeAt === null; m++) {
+            until = oracleUntil(f, m);
+            if (until !== null) freeAt = m;
+          }
+          expected.push({ id: room.id, freeAt, until });
+        }
+      }
+      expected.sort(
+        (a, b) =>
+          (a.freeAt ?? 1440) - (b.freeAt ?? 1440) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+      );
+
+      const actual = busyRooms(sample, THU, t);
+      expect(
+        actual.map((r) => [r.id, r.freeAt, r.freeUntil]),
+        `t=${t}`,
+      ).toEqual(
+        expected.map((e) => [
+          e.id,
+          e.freeAt === null ? null : toHHMM(e.freeAt),
+          e.until === null ? null : toHHMM(e.until),
+        ]),
+      );
+
+      // One definition of "free": at freeAt, freeRooms lists the room with the same until.
+      for (const r of actual) {
+        if (r.freeAt === null) {
+          restOfDayBusy++;
+          expect(r.restOfDay, `${r.id} t=${t}`).toBe(false);
+          continue;
+        }
+        withGap++;
+        const listed = freeRooms(sample, THU, toMinutes(r.freeAt)).find((x) => x.id === r.id);
+        expect(listed, `${r.id} listed at ${r.freeAt} (t=${t})`).toEqual({
+          id: r.id,
+          floor: r.floor,
+          freeUntil: r.freeUntil,
+          restOfDay: r.restOfDay,
+        });
+      }
+    }
+    // Guard against a vacuous scan: both kinds of busy row must occur often.
+    expect(withGap).toBeGreaterThan(500);
+    expect(restOfDayBusy).toBeGreaterThan(500);
+  });
+
+  it("pins concrete sample values at 11:30", () => {
+    expect(busyRooms(sample, THU, toMinutes("11:30"))).toEqual([
+      { id: "B3-102", floor: 2, freeAt: "11:50", freeUntil: "14:40", restOfDay: false },
+      { id: "B3-205", floor: 4, freeAt: "12:20", freeUntil: "15:00", restOfDay: false },
+      { id: "B3-301", floor: 5, freeAt: "13:00", freeUntil: "18:00", restOfDay: true },
+      { id: "B3-302", floor: 6, freeAt: null, freeUntil: null, restOfDay: false },
     ]);
   });
 });
