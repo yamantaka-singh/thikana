@@ -1,10 +1,15 @@
 #!/usr/bin/env node
-// Serve the production build locally with seeded KV, for Playwright and visual checks.
+// Serve the production build locally with seeded KV, for Playwright, Lighthouse and visual checks.
 //
 //   1. `vite build` (skip with SKIP_BUILD=1)
-//   2. `vite preview` on 127.0.0.1 only — the built Worker runs in workerd with local KV
-//   3. run the Worker's cron once through Miniflare's local explorer API
-//   4. confirm GET /api/blocks is 200, print `ready`, keep serving until stopped
+//   2. `vite preview` on an internal 127.0.0.1 port — the built Worker runs in workerd with local KV
+//   3. a compressing reverse proxy on the public port (PORT, default 4173), 127.0.0.1 only
+//   4. run the Worker's cron once through Miniflare's local explorer API, via the proxy
+//   5. confirm GET /api/blocks is 200, print `ready`, keep serving until stopped
+//
+// Why the proxy: in production Cloudflare's edge gzip/brotli-compresses text responses
+// (the entry chunk ships at ~97 kB, not 305 kB); `vite preview` sends them uncompressed.
+// Compressing here, the way the edge does, makes Lighthouse measure what production ships.
 //
 // The production build has no dev-trigger token: its /__void/scheduled needs CRON_SECRET,
 // which is unset locally (401). The local explorer route exists only in local preview.
@@ -12,13 +17,27 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer, request as forward } from "node:http";
 import { createRequire } from "node:module";
+import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pipeline } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { createBrotliCompress, createGzip, constants as zlib } from "node:zlib";
 
 const HOST = "127.0.0.1";
 const DEFAULT_PORT = 4173;
+// Media types the edge compresses (Cloudflare's list, trimmed to what this app serves).
+const COMPRESSIBLE =
+  /^(?:text\/[a-z0-9.+-]+|application\/(?:javascript|json|manifest\+json)|image\/svg\+xml)$/;
+// Statuses that never carry a body; they pass through untouched.
+const BODYLESS_STATUS = new Set([204, 304]);
+// Connection-level headers: Node frames the client connection itself.
+const HOP_BY_HOP = ["connection", "keep-alive", "transfer-encoding"];
+// On-the-fly brotli: quality 5 compresses the 305 kB entry chunk to ~92 kB in ~5 ms; the
+// default (11) gains ~8 kB but takes ~300 ms, stalling the chunk's first byte.
+const BROTLI_QUALITY = 5;
 const STARTUP_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 250;
 // Backstop for a transient non-2xx or network error on the first cron trigger. The known
@@ -62,6 +81,106 @@ function readWorkerConfig() {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// ---------------------------------------------------------------------------
+// Compressing reverse proxy (stands in for Cloudflare's edge compression)
+// ---------------------------------------------------------------------------
+
+/** `br` if the client accepts it, else `gzip`, else null. A `;q=0` entry refuses that coding. */
+function pickEncoding(acceptEncoding) {
+  if (typeof acceptEncoding !== "string") return null;
+  const accepted = new Set();
+  for (const entry of acceptEncoding.split(",")) {
+    const [coding = "", ...params] = entry.split(";").map((part) => part.trim().toLowerCase());
+    const q = params.find((param) => param.startsWith("q="));
+    if (q === undefined || Number(q.slice(2)) > 0) accepted.add(coding);
+  }
+  if (accepted.has("br")) return "br";
+  return accepted.has("gzip") ? "gzip" : null;
+}
+
+/** Whether the edge would compress this response: a full text body nobody encoded yet. */
+function isCompressible(status, headers) {
+  if (status < 200 || BODYLESS_STATUS.has(status) || headers["content-range"] !== undefined) {
+    return false;
+  }
+  if (headers["content-encoding"] !== undefined || headers["content-length"] === "0") return false;
+  if (/(?:^|,)\s*no-transform\s*(?:,|$)/i.test(headers["cache-control"] ?? "")) return false;
+  const mediaType = (headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  return COMPRESSIBLE.test(mediaType);
+}
+
+function varyWithAcceptEncoding(vary) {
+  if (vary === undefined || vary.trim() === "") return "accept-encoding";
+  return /(?:^|,)\s*(?:accept-encoding|\*)\s*(?:,|$)/i.test(vary)
+    ? vary
+    : `${vary}, accept-encoding`;
+}
+
+/** Upstream headers minus connection-level ones; when encoding, minus the stale length. */
+function responseHeaders(upstream, encoding) {
+  const dropped = encoding === null ? HOP_BY_HOP : [...HOP_BY_HOP, "content-length"];
+  const kept = Object.fromEntries(
+    Object.entries(upstream).filter(([name]) => !dropped.includes(name)),
+  );
+  if (encoding === null) return kept;
+  return { ...kept, "content-encoding": encoding, vary: varyWithAcceptEncoding(kept.vary) };
+}
+
+function compressor(encoding) {
+  return encoding === "br"
+    ? createBrotliCompress({ params: { [zlib.BROTLI_PARAM_QUALITY]: BROTLI_QUALITY } })
+    : createGzip();
+}
+
+/**
+ * Forwards the request unchanged (method, path, headers, body) to `vite preview`. Text
+ * responses go back compressed when the client accepts it; everything else is passed
+ * through. HEAD gets the headers GET would get (RFC 9110 §9.3.2), with no body.
+ */
+function proxyRequest(targetPort, req, res) {
+  const upstreamReq = forward(
+    { host: HOST, port: targetPort, method: req.method, path: req.url, headers: req.headers },
+    (upstream) => {
+      const status = upstream.statusCode ?? 502;
+      const encoding = isCompressible(status, upstream.headers)
+        ? pickEncoding(req.headers["accept-encoding"])
+        : null;
+      res.writeHead(status, responseHeaders(upstream.headers, encoding));
+      const transforms = encoding === null || req.method === "HEAD" ? [] : [compressor(encoding)];
+      // pipeline destroys every stream on failure; the client sees a cut-off response.
+      pipeline(upstream, ...transforms, res, (error) => {
+        if (error) res.destroy();
+      });
+    },
+  );
+  // Only a generic 502 reaches the client: no internal error detail.
+  upstreamReq.on("error", () => {
+    if (res.headersSent) {
+      res.destroy();
+      return;
+    }
+    res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
+    res.end("Bad gateway\n");
+  });
+  res.on("close", () => {
+    if (!res.writableFinished) upstreamReq.destroy();
+  });
+  // A failed request body surfaces through upstreamReq's error handler above.
+  pipeline(req, upstreamReq, () => {});
+}
+
+/** A port the OS reports free on HOST; `--strictPort` turns a lost race into a loud failure. */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createNetServer();
+    probe.once("error", reject);
+    probe.listen(0, HOST, () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
 
 async function waitForServer(base) {
   const deadline = Date.now() + STARTUP_TIMEOUT_MS;
@@ -119,13 +238,14 @@ async function main() {
     if (build.status !== 0) fail("vite build failed");
   }
   const worker = readWorkerConfig();
+  const internalPort = await freePort();
 
   const registryDir = mkdtempSync(join(tmpdir(), "thikana-dev-registry-"));
   process.on("exit", () => rmSync(registryDir, { recursive: true, force: true }));
 
   const server = spawn(
     process.execPath,
-    [viteBin, "preview", "--host", HOST, "--port", String(port), "--strictPort"],
+    [viteBin, "preview", "--host", HOST, "--port", String(internalPort), "--strictPort"],
     {
       cwd: root,
       env: { ...process.env, X_LOCAL_EXPLORER: "true", CLOUDFLARE_DEV_REGISTRY_PATH: registryDir },
@@ -136,16 +256,25 @@ async function main() {
     stream.setEncoding("utf8");
     stream.on("data", (chunk) => process.stderr.write(redact(chunk)));
   }
+  // The proxy lives in this process and closes with it; the preview server is stopped
+  // on every way out (its own exit, a signal, a startup failure).
   server.on("exit", (code) => process.exit(code ?? 1));
+  process.on("exit", () => {
+    if (server.exitCode === null && server.signalCode === null) server.kill("SIGTERM");
+  });
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.on(signal, () => server.kill(signal));
   }
 
+  const proxy = createServer((req, res) => proxyRequest(internalPort, req, res));
+  proxy.on("error", (error) => fail(`proxy on port ${port} failed (${error.code ?? "error"})`));
+  await new Promise((resolve) => proxy.listen(port, HOST, resolve));
+
   try {
-    await waitForServer(base);
+    await waitForServer(`http://${HOST}:${internalPort}`);
+    // Through the proxy: seeding also proves it forwards POST bodies and serves /api/blocks.
     await runCron(base, worker);
   } catch (error) {
-    server.kill("SIGTERM");
     fail(error instanceof Error ? error.message : "startup failed");
   }
   process.stdout.write(`ready ${base}\n`);
