@@ -267,12 +267,12 @@ describe("read-only routes", () => {
   });
 });
 
-describe("crons/sync stub", () => {
+describe("cron → route integration", () => {
   it("runs nightly at 02:00 IST", () => {
     expect(cron).toBe("30 20 * * *");
   });
 
-  it("seeds a BlockIndex with B3 that the route then serves", async () => {
+  it("seeds the 16 CU blocks that the route then serves", async () => {
     await scheduled(
       { cron, scheduledTime: Date.parse("2026-12-17T20:30:00Z"), noRetry() {} },
       {} as never,
@@ -283,7 +283,24 @@ describe("crons/sync stub", () => {
     const body = (await res.json()) as BlockIndex;
 
     expect(res.status).toBe(200);
-    expect(body.blocks.map((b) => b.id)).toEqual(["B3"]);
+    expect(body.blocks.map((b) => b.id)).toEqual([
+      "A1",
+      "A2",
+      "A3",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+    ]);
     expect(body.updatedAt).toBe("2026-12-17T20:30:00.000Z");
   });
 });
