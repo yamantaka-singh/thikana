@@ -169,6 +169,14 @@
   }
 }
 
+/* Screen swap, picker to list and back (DIRECTION.md § Motion): App.tsx wraps the
+   state change in document.startViewTransition; this sets the 240 ms cross-fade. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--ease-swap);
+}
+
 /* Reduced motion. Unlayered, so it outranks every layered utility without !important.
    Transforms and the skeleton pulse are already gated with `motion-safe:`. */
 @media (prefers-reduced-motion: reduce) {
@@ -178,5 +186,12 @@
     animation-duration: 0.01ms;
     animation-iteration-count: 1;
     transition-duration: 0.01ms;
+  }
+
+  /* The swap becomes an instant cut. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
   }
 }

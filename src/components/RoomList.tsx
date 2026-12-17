@@ -1,3 +1,5 @@
+import { AnimatePresence, m, useIsPresent } from "motion/react";
+import { type RefObject, useEffect, useRef } from "react";
 import { type FreeRoom, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
 
@@ -5,6 +7,23 @@ import { cn } from "@/lib/utils";
 // 72 px: a 28 px serif id over a 20 px floor line, with 12 px above and below.
 const ROW_CLASS =
   "grid h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-border border-b";
+
+// Row motion (DIRECTION.md § Motion). The eases are the JS twins of
+// --ease-enter and --ease-exit in src/index.css.
+const ROW_ENTER = { duration: 0.32, ease: [0.22, 1, 0.36, 1] } as const;
+const ROW_EXIT = { duration: 0.18, ease: [0.4, 0, 1, 1] } as const;
+const ROW_STAGGER_S = 0.03;
+const MAX_STAGGERED_ROWS = 8;
+const ROW_RISE_PX = 6;
+
+// The hand-drawn circle on the best room: drawn once the browser is idle after paint.
+const CIRCLE_MS = 800;
+/** [top/bottom, left/right] px: stays inside the 20 px gutter at 375 px. */
+const CIRCLE_PADDING: [number, number] = [2, 8];
+const IDLE_TIMEOUT_MS = 1000;
+/** Where requestIdleCallback is missing (Safari), wait this long instead. */
+const IDLE_FALLBACK_MS = 200;
+const BEST_ROOM_ID = '[data-best] [data-slot="room-id"]';
 
 type RoomListProps = {
   /** From `freeRooms`: already filtered and sorted, best first. */
@@ -20,9 +39,9 @@ type RoomListProps = {
 /** `168` → `2h 48m`, `45` → `45m`, `120` → `2h`. */
 export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m}m`;
-  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+  const min = minutes % 60; // not `m`: that name is Motion's component factory here
+  if (h === 0) return `${min}m`;
+  return min === 0 ? `${h}h` : `${h}h ${min}m`;
 }
 
 const floorName = (floor: number) => (floor === 0 ? "Ground floor" : `Floor ${floor}`);
@@ -32,44 +51,129 @@ function roomLabel(room: FreeRoom): string {
   return `${room.id}, ${floorName(room.floor).toLowerCase()}, ${when}`;
 }
 
+/** False where matchMedia is missing (old browsers, jsdom): motion is then allowed. */
+const prefersReducedMotion = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 export function RoomList({ rooms, at, picked, nextFree }: RoomListProps) {
+  const listRef = useRef<HTMLUListElement>(null);
+  // Changes only when the rooms or their free-until times do, not every clock tick.
+  const listKey = rooms.map((r) => `${r.id}@${r.freeUntil}`).join(" ");
+  useBestRoomCircle(listRef, listKey);
+
   if (rooms.length === 0) return <NoRooms at={at} picked={picked} nextFree={nextFree} />;
+  const rise = prefersReducedMotion() ? 0 : ROW_RISE_PX;
   return (
-    <ul aria-label="Free rooms" className="border-border border-t">
-      {rooms.map((room, i) => (
-        // Stable keys and `data-best` are the hooks T6's row motion and circle attach to.
-        <RoomRow key={room.id} room={room} at={at} best={i === 0} />
-      ))}
+    // `relative`: popLayout lifts leaving rows out of the flow, positioned against the list.
+    <ul ref={listRef} aria-label="Free rooms" className="relative border-border border-t">
+      {/* initial={false}: the first list paints fully visible without waiting for
+          Motion's lazy features (it is the LCP element); only later changes animate. */}
+      <AnimatePresence initial={false} mode="popLayout">
+        {rooms.map((room, i) => (
+          <RoomRow key={room.id} room={room} at={at} index={i} rise={rise} />
+        ))}
+      </AnimatePresence>
     </ul>
   );
 }
 
-function RoomRow({ room, at, best }: { room: FreeRoom; at: number; best: boolean }) {
+type RoomRowProps = { room: FreeRoom; at: number; index: number; rise: number };
+
+function RoomRow({ room, at, index, rise }: RoomRowProps) {
+  // A leaving row fades out over the list for 180 ms; nobody should read or circle it.
+  const present = useIsPresent();
+  const delay = Math.min(index, MAX_STAGGERED_ROWS - 1) * ROW_STAGGER_S;
   return (
-    <li aria-label={roomLabel(room)} data-best={best || undefined} className={ROW_CLASS}>
-      <div className="flex min-w-0 flex-col">
-        <span data-slot="room-id" className="truncate font-serif text-display-sm">
+    <m.li
+      aria-label={roomLabel(room)}
+      aria-hidden={!present || undefined}
+      data-best={(index === 0 && present) || undefined}
+      className={ROW_CLASS}
+      initial={{ opacity: 0, y: rise }}
+      animate={{ opacity: 1, y: 0, transition: { ...ROW_ENTER, delay } }}
+      exit={{ opacity: 0, transition: ROW_EXIT }}
+    >
+      {/* `relative`: the circle's SVG is positioned against this box, never the moving row. */}
+      <div className="relative flex min-w-0 flex-col">
+        <span
+          data-slot="room-id"
+          className="max-w-full self-start truncate font-serif text-display-sm"
+        >
           {room.id}
         </span>
         <span className="text-muted-foreground text-sm">{floorName(room.floor)}</span>
       </div>
-      {room.restOfDay ? (
-        <p className="text-right font-medium text-sm">free for the rest of the day</p>
-      ) : (
-        <div className="flex flex-col items-end text-right">
-          <p className="flex items-baseline gap-1.5">
-            <span className="text-muted-foreground text-sm">free until</span>{" "}
-            <time dateTime={room.freeUntil} className="font-serif text-display-sm">
-              {room.freeUntil}
-            </time>
-          </p>
-          <span className="text-muted-foreground text-sm">
-            ({formatDuration(toMinutes(room.freeUntil) - at)})
-          </span>
-        </div>
-      )}
-    </li>
+      <div className="flex flex-col items-end text-right">
+        <p className="flex items-baseline gap-1.5">
+          <span className="text-muted-foreground text-sm">free until</span>{" "}
+          <time dateTime={room.freeUntil} className="font-serif text-display-sm">
+            {room.freeUntil}
+          </time>
+        </p>
+        {/* Rest-of-day rows run to campus close (`freeRooms` caps at CONFIG.campusClose). */}
+        <span className="text-muted-foreground text-sm">
+          ({room.restOfDay ? "rest of day" : formatDuration(toMinutes(room.freeUntil) - at)})
+        </span>
+      </div>
+    </m.li>
   );
+}
+
+/** Runs `task` when the browser is idle after paint; returns a cancel function. */
+function whenIdle(task: () => void): () => void {
+  // Read once: the cancel must pair with the request that scheduled the task.
+  const { requestIdleCallback: request, cancelIdleCallback: cancel } = window;
+  if (typeof request === "function" && typeof cancel === "function") {
+    const id = request.call(window, task, { timeout: IDLE_TIMEOUT_MS });
+    return () => cancel.call(window, id);
+  }
+  const id = window.setTimeout(task, IDLE_FALLBACK_MS);
+  return () => window.clearTimeout(id);
+}
+
+type Annotation = ReturnType<typeof import("rough-notation").annotate>;
+
+/**
+ * Circles the best room's id with rough-notation, loaded lazily after first paint.
+ * Each new list removes the old circle first; unmount removes it too.
+ */
+function useBestRoomCircle(listRef: RefObject<HTMLUListElement | null>, listKey: string) {
+  useEffect(() => {
+    if (listKey === "") return;
+    let active = true;
+    let annotation: Annotation | null = null;
+    const cancelIdle = whenIdle(() => {
+      import("rough-notation")
+        .then(({ annotate }) => {
+          const target = listRef.current?.querySelector<HTMLElement>(BEST_ROOM_ID);
+          if (!active || !target) return;
+          const still = prefersReducedMotion();
+          const clay = getComputedStyle(document.documentElement).getPropertyValue("--primary");
+          annotation = annotate(target, {
+            type: "circle",
+            color: clay.trim() || undefined,
+            strokeWidth: 1.5,
+            iterations: 1,
+            padding: CIRCLE_PADDING,
+            animate: !still,
+            animationDuration: CIRCLE_MS,
+          });
+          annotation.show();
+        })
+        // Decoration only. A chunk that fails to load (offline right after a deploy)
+        // or a browser that cannot measure SVG paths leaves the list as it was.
+        .catch(() => {
+          annotation?.remove();
+          annotation = null;
+        });
+    });
+    return () => {
+      active = false;
+      cancelIdle();
+      annotation?.remove();
+    };
+  }, [listRef, listKey]);
 }
 
 function NoRooms({ at, picked, nextFree }: Omit<RoomListProps, "rooms">) {
