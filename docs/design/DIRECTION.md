@@ -57,12 +57,12 @@ The first free room (the list is sorted best first) is promoted by type and layo
 - **Motion:** none of its own. When the best room changes, the old card leaves and the new one enters like any row.
 - **Loading:** the skeleton's first row uses the card's exact class, so loading to loaded never shifts.
 
-## Busy rooms
-Free rooms come first. Busy rooms sit below them, muted, so a student can plan the next gap.
-- **Section:** a muted label in label caps, "Busy now" or "Busy at HH:MM", then its own list ("Busy rooms"). It sits 32 px below the free list, or below the empty card when nothing is free. It is hidden when no room is busy.
-- **Rows:** the plain rows' geometry, hairlines and motion. The room id is serif display-sm in muted ink, so it never competes with a free room. On the right, "free at" plus the serif time, with "until HH:MM" or "(rest of day)" under it in small muted text. A room with no gap of at least 15 minutes before close reads "busy for the rest of the day".
-- **When it frees:** the first class end where the room is listed as free again. Back-to-back classes merge and gaps under 15 minutes are skipped, the same rule as the free list.
-- **Accessible name:** "B3-204, floor 2, busy, free at 10:00 until 12:00" (or "…, free at 17:00 for the rest of the day", "…, busy for the rest of the day").
+## Rooms free later
+Free rooms come first. Every other room sits below them, muted, so a student can plan the next gap and no room ever vanishes. That covers rooms busy now and rooms free for under 15 minutes.
+- **Section:** a muted `h3` in label caps, "Free later" (now and picked time alike), then its own list ("Rooms free later"). It sits 32 px below the free list, or below the empty card when nothing is free. It is hidden when every room is listed as free.
+- **Rows:** the plain rows' geometry, hairlines and motion. The room id is serif display-sm in muted ink, so it never competes with a free room. On the right, "free at" plus the serif time, with "until HH:MM" or "(rest of day)" under it in small muted text. A room with no gap of at least 15 minutes before close reads "not free again today".
+- **When it frees:** the first class end where the free list would show the room. Back-to-back classes merge and gaps under 15 minutes are skipped, the same rule as the free list. Before close, the two lists together hold every room exactly once.
+- **Accessible name:** "B3-204, floor 2, free at 12:50 until 15:00" (or "…, free at 12:50 for the rest of the day", "…, not free again today").
 
 ## Component states
 - **Rest:** card surface, hairline border, ink label.

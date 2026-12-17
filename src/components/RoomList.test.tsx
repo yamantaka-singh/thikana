@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { LazyMotion } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type BusyRoom, busyRooms, type FreeRoom, freeRooms, toMinutes } from "@/lib/freeRooms";
+import { type FreeRoom, freeRooms, type LaterRoom, laterRooms, toMinutes } from "@/lib/freeRooms";
 import type { BlockFile } from "../../shared/types";
 import { CONFIG } from "../config";
 import { afterPageLoad, formatDuration, RoomList, RoomListSkeleton } from "./RoomList";
@@ -236,34 +236,35 @@ describe("RoomList", () => {
   });
 });
 
-describe("RoomList: busy rooms", () => {
-  const busyRows = () =>
-    within(screen.getByRole("list", { name: "Busy rooms" })).getAllByRole("listitem");
-  const busyLabels = () => busyRows().map((li) => li.getAttribute("aria-label"));
+describe("RoomList: rooms free later", () => {
+  const laterRows = () =>
+    within(screen.getByRole("list", { name: "Rooms free later" })).getAllByRole("listitem");
+  const laterLabels = () => laterRows().map((li) => li.getAttribute("aria-label"));
   const LATE = toMinutes("15:10");
 
-  it("now mode: a muted 'Busy now' section under the free list says when each room frees", () => {
+  it("a muted 'Free later' section under the free list says when each room frees", () => {
     render(
       <RoomList
         rooms={freeRooms(B3, THURSDAY, MORNING)}
-        busy={busyRooms(B3, THURSDAY, MORNING)}
+        later={laterRooms(B3, THURSDAY, MORNING)}
         at={MORNING}
         picked={false}
         nextFree={null}
       />,
     );
 
-    expect(busyLabels()).toEqual(["B3-205, floor 2, busy, free at 12:20 until 15:00"]);
-    const label = screen.getByText("Busy now");
+    expect(laterLabels()).toEqual(["B3-205, floor 2, free at 12:20 until 15:00"]);
+    const label = screen.getByRole("heading", { name: "Free later" });
+    expect(label.tagName).toBe("H3");
     expect(label.className).toContain("text-label");
     expect(label.className).toContain("uppercase");
     expect(label.className).toContain("text-muted-foreground");
-    // Free rooms come first in reading order; busy rooms sit below them.
+    // Free rooms come first in reading order; rooms free later sit below them.
     const free = screen.getByRole("list", { name: "Free rooms" });
-    const busy = screen.getByRole("list", { name: "Busy rooms" });
-    expect(free.compareDocumentPosition(busy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const later = screen.getByRole("list", { name: "Rooms free later" });
+    expect(free.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    const [row] = busyRows();
+    const [row] = laterRows();
     expect(row?.textContent).toContain("free at 12:20");
     expect(row?.textContent).toContain("until 15:00");
     const time = within(row as HTMLElement).getByText("12:20");
@@ -272,11 +273,11 @@ describe("RoomList: busy rooms", () => {
     expect(time.className).toContain("font-serif");
   });
 
-  it("busy rows share the plain rows' geometry, with the id muted so free rooms lead", () => {
+  it("later rows share the plain rows' geometry, with the id muted so free rooms lead", () => {
     render(
       <RoomList
         rooms={freeRooms(B3, THURSDAY, MORNING)}
-        busy={busyRooms(B3, THURSDAY, MORNING)}
+        later={laterRooms(B3, THURSDAY, MORNING)}
         at={MORNING}
         picked={false}
         nextFree={null}
@@ -286,8 +287,8 @@ describe("RoomList: busy rooms", () => {
     const plain = within(screen.getByRole("list", { name: "Free rooms" })).getAllByRole(
       "listitem",
     )[1];
-    const [row] = busyRows();
-    // The first busy row carries the rule above it, like the first plain row.
+    const [row] = laterRows();
+    // The first later row carries the rule above it, like the first plain row.
     expect(row?.className).toBe(plain?.className);
     const id = roomIdOf(row);
     expect(id?.className).toContain("font-serif");
@@ -296,68 +297,91 @@ describe("RoomList: busy rooms", () => {
     expect(roomIdOf(plain)?.className).not.toContain("text-muted-foreground");
   });
 
-  it("picked mode: 'Busy at HH:MM', rest-of-day gaps read '(rest of day)'", () => {
+  it("picked mode keeps the 'Free later' label; rest-of-day gaps read '(rest of day)'", () => {
     render(
       <RoomList
         rooms={freeRooms(B3, THURSDAY, LATE)}
-        busy={busyRooms(B3, THURSDAY, LATE)}
+        later={laterRooms(B3, THURSDAY, LATE)}
         at={LATE}
         picked
         nextFree={null}
       />,
     );
 
-    expect(screen.getByText("Busy at 15:10")).toBeTruthy();
-    expect(screen.queryByText("Busy now")).toBeNull();
-    expect(busyLabels()).toEqual([
-      "B3-102, floor 1, busy, free at 15:30 for the rest of the day",
-      "B3-205, floor 2, busy, free at 15:50 for the rest of the day",
+    expect(screen.getByRole("heading", { name: "Free later" })).toBeTruthy();
+    expect(laterLabels()).toEqual([
+      "B3-102, floor 1, free at 15:30 for the rest of the day",
+      "B3-205, floor 2, free at 15:50 for the rest of the day",
     ]);
-    expect(busyRows()[0]?.textContent).toContain("free at 15:30");
-    expect(busyRows()[0]?.textContent).toContain("(rest of day)");
-    expect(busyRows()[0]?.textContent).not.toContain("until");
+    expect(laterRows()[0]?.textContent).toContain("free at 15:30");
+    expect(laterRows()[0]?.textContent).toContain("(rest of day)");
+    expect(laterRows()[0]?.textContent).not.toContain("until");
   });
 
-  it("a room with no gap left today is busy for the rest of the day", () => {
-    const busy: BusyRoom[] = [
+  it("lists a room free now for under 15 minutes instead of dropping it", () => {
+    // B3-101 is free 11:52-12:00 only (8 minutes), so freeRooms hides it.
+    const file: BlockFile = {
+      ...B3,
+      busy: [...B3.busy, { room: "B3-101", day: 4, start: "12:00", end: "12:50" }],
+    };
+    render(
+      <RoomList
+        rooms={freeRooms(file, THURSDAY, MORNING)}
+        later={laterRooms(file, THURSDAY, MORNING)}
+        at={MORNING}
+        picked={false}
+        nextFree={null}
+      />,
+    );
+
+    expect(rowLabels()).not.toContain("B3-101, floor 1, free until 12:00");
+    expect(laterLabels()).toEqual([
+      "B3-205, floor 2, free at 12:20 until 15:00",
+      "B3-101, floor 1, free at 13:50 for the rest of the day", // 12:50-13:00 is too short
+    ]);
+  });
+
+  it("a room with no gap left today is not free again today", () => {
+    const later: LaterRoom[] = [
       { id: "A1-001", floor: 0, freeAt: null, freeUntil: null, restOfDay: false },
     ];
     render(
-      <RoomList rooms={[]} busy={busy} at={toMinutes("17:00")} picked={false} nextFree={null} />,
+      <RoomList rooms={[]} later={later} at={toMinutes("17:00")} picked={false} nextFree={null} />,
     );
 
-    expect(busyLabels()).toEqual(["A1-001, ground floor, busy for the rest of the day"]);
-    expect(busyRows()[0]?.textContent).toContain("busy for the rest of the day");
-    expect(busyRows()[0]?.querySelector("time")).toBeNull();
+    expect(laterLabels()).toEqual(["A1-001, ground floor, not free again today"]);
+    expect(laterRows()[0]?.textContent).toContain("not free again today");
+    expect(laterRows()[0]?.textContent).not.toMatch(/busy/i);
+    expect(laterRows()[0]?.querySelector("time")).toBeNull();
   });
 
-  it("empty state: the 'no rooms' card, then the busy list below it", () => {
-    const busy: BusyRoom[] = [
+  it("empty state: the 'no rooms' card, then the later list below it", () => {
+    const later: LaterRoom[] = [
       { id: "B3-101", floor: 1, freeAt: "12:30", freeUntil: "18:00", restOfDay: true },
     ];
-    render(<RoomList rooms={[]} busy={busy} at={MORNING} picked={false} nextFree={750} />);
+    render(<RoomList rooms={[]} later={later} at={MORNING} picked={false} nextFree={750} />);
 
     expect(screen.queryByRole("list", { name: "Free rooms" })).toBeNull();
     const card = screen.getByText("No rooms free right now");
-    const list = screen.getByRole("list", { name: "Busy rooms" });
+    const list = screen.getByRole("list", { name: "Rooms free later" });
     expect(card.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(busyLabels()).toEqual(["B3-101, floor 1, busy, free at 12:30 for the rest of the day"]);
+    expect(laterLabels()).toEqual(["B3-101, floor 1, free at 12:30 for the rest of the day"]);
   });
 
-  it("hides the section when no room is busy", () => {
+  it("hides the section when every room is listed as free", () => {
     const at = toMinutes("14:00");
     render(
       <RoomList
         rooms={freeRooms(B3, THURSDAY, at)}
-        busy={busyRooms(B3, THURSDAY, at)}
+        later={laterRooms(B3, THURSDAY, at)}
         at={at}
         picked
         nextFree={null}
       />,
     );
 
-    expect(screen.queryByRole("list", { name: "Busy rooms" })).toBeNull();
-    expect(screen.queryByText(/^Busy/)).toBeNull();
+    expect(screen.queryByRole("list", { name: "Rooms free later" })).toBeNull();
+    expect(screen.queryByText("Free later")).toBeNull();
   });
 });
 

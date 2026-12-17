@@ -132,7 +132,7 @@ export function freeRooms(file: BlockFile, day: number, t: number): FreeRoom[] {
   return rows.map(({ until: _until, ...row }) => row);
 }
 
-export type BusyRoom = { id: string; floor: number } & (
+export type LaterRoom = { id: string; floor: number } & (
   | {
       /** `HH:MM`: the first minute the room is listed as free again (a class end). */
       freeAt: string;
@@ -141,28 +141,29 @@ export type BusyRoom = { id: string; floor: number } & (
       /** True when the gap runs to campus close. */
       restOfDay: boolean;
     }
-  /** No gap of at least `CONFIG.minFreeMinutes` before close: busy for the rest of the day. */
+  /** No gap of at least `CONFIG.minFreeMinutes` before close: not free again today. */
   | { freeAt: null; freeUntil: null; restOfDay: false }
 );
 
 /**
- * Rooms busy at minute `t` on `day`, each with its next real gap: the first class end
- * at or after `t` at which `freeRooms` would list the room. Back-to-back and
- * overlapping classes merge (an end inside another class is still busy) and gaps
- * shorter than `CONFIG.minFreeMinutes` are skipped. Sorted free-at asc (rooms busy
- * for the rest of the day last), then id asc. Callers must pass `t` in [0,1440).
+ * Every room `freeRooms` does not list at minute `t` on `day` (busy now, or free for
+ * fewer than `CONFIG.minFreeMinutes`), each with its next real gap: the first class
+ * end after `t` at which `freeRooms` would list the room. Back-to-back and overlapping
+ * classes merge (an end inside another class is still busy) and short gaps are
+ * skipped. Before close the two lists split the rooms exactly. Sorted free-at asc
+ * (rooms not free again today last), then id asc. Callers must pass `t` in [0,1440).
  */
-export function busyRooms(file: BlockFile, day: number, t: number): BusyRoom[] {
+export function laterRooms(file: BlockFile, day: number, t: number): LaterRoom[] {
   assertDay(day);
   assertTime(t);
   const close = toMinutes(CONFIG.campusClose);
   if (t >= close) return [];
 
   const byRoom = intervalsByRoom(file, day);
-  const rows: { row: BusyRoom; at: number }[] = [];
+  const rows: { row: LaterRoom; at: number }[] = [];
   for (const room of file.rooms) {
     const intervals = byRoom.get(room.id) ?? [];
-    if (!isBusyAt(intervals, t)) continue;
+    if (freeUntilAt(intervals, t, close) !== null) continue; // freeRooms lists it
     const base = { id: room.id, floor: room.floor };
     const gap = nextGap(intervals, t, close);
     rows.push(
@@ -180,15 +181,16 @@ export function busyRooms(file: BlockFile, day: number, t: number): BusyRoom[] {
     );
   }
 
-  // Gaps start before close, so `at: close` sorts busy-all-day rooms last.
+  // Gaps start before close, so `at: close` sorts rooms not free again today last.
   rows.sort((a, b) => a.at - b.at || byId(a.row, b.row));
   return rows.map(({ row }) => row);
 }
 
 /**
- * The first gap after `t` that `freeRooms` would list. A busy room only becomes free
- * at a class end, and within one free stretch the gap only shrinks, so checking the
- * ends in order finds the earliest listed minute.
+ * The first gap after `t` that `freeRooms` would list, for a room it does not list at
+ * `t`. Such a room can only become listed at a class end: within one free stretch the
+ * gap only shrinks, so neither the rest of a too-short stretch at `t` nor any minute
+ * after a stretch's first can qualify. Checking the ends in order finds the earliest.
  */
 function nextGap(
   intervals: readonly Interval[],

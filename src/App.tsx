@@ -5,7 +5,7 @@ import { BlockPicker } from "@/components/BlockPicker";
 import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
 import { afterPageLoad, RoomList, RoomListSkeleton, SkeletonBar } from "@/components/RoomList";
 import { Button } from "@/components/ui/button";
-import { busyRooms, campusNow, freeRooms, nextFreeAt, toHHMM, toMinutes } from "@/lib/freeRooms";
+import { campusNow, freeRooms, laterRooms, nextFreeAt, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
 import { BLOCK_ID, type BlockFile, type BlockIndex, ROOM_ID } from "../shared/types";
 import { CONFIG } from "./config";
@@ -451,7 +451,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
   const time = toHHMM(at);
   const rooms = freeRooms(file, campus.day, at);
   const nextFree = rooms.length === 0 ? nextFreeAt(file, campus.day, at) : null;
-  const busy = busyRooms(file, campus.day, at);
+  const later = laterRooms(file, campus.day, at);
   const count = file.rooms.length;
 
   const resetToNow = () => {
@@ -503,7 +503,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
         </div>
       </div>
 
-      <RoomList rooms={rooms} busy={busy} at={at} picked={picked !== null} nextFree={nextFree} />
+      <RoomList rooms={rooms} later={later} at={at} picked={picked !== null} nextFree={nextFree} />
 
       <FreshnessFooter updatedAt={file.updatedAt} now={now} />
     </section>

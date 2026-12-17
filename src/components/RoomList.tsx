@@ -1,5 +1,5 @@
 import { AnimatePresence, m, useIsPresent } from "motion/react";
-import { type BusyRoom, type FreeRoom, toHHMM, toMinutes } from "@/lib/freeRooms";
+import { type FreeRoom, type LaterRoom, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
 
 // One geometry for real rows and skeleton rows, so loading never shifts the page.
@@ -49,8 +49,8 @@ type RoomListProps = {
   picked: boolean;
   /** From `nextFreeAt`, only read when `rooms` is empty. */
   nextFree: number | null;
-  /** From `busyRooms`: rooms busy at `at`, listed muted below the free ones. */
-  busy?: readonly BusyRoom[];
+  /** From `laterRooms`: rooms not listed as free at `at`, muted below the free ones. */
+  later?: readonly LaterRoom[];
 };
 
 /** `168` → `2h 48m`, `45` → `45m`, `120` → `2h`. */
@@ -63,6 +63,8 @@ export function formatDuration(minutes: number): string {
 
 const floorName = (floor: number) => (floor === 0 ? "Ground floor" : `Floor ${floor}`);
 
+const NOT_FREE_AGAIN = "not free again today";
+
 const placeLabel = (room: { id: string; floor: number }) =>
   `${room.id}, ${floorName(room.floor).toLowerCase()}`;
 
@@ -71,10 +73,10 @@ function roomLabel(room: FreeRoom): string {
   return `${placeLabel(room)}, ${when}`;
 }
 
-function busyLabel(room: BusyRoom): string {
-  if (room.freeAt === null) return `${placeLabel(room)}, busy for the rest of the day`;
+function laterLabel(room: LaterRoom): string {
+  if (room.freeAt === null) return `${placeLabel(room)}, ${NOT_FREE_AGAIN}`;
   const until = room.restOfDay ? "for the rest of the day" : `until ${room.freeUntil}`;
-  return `${placeLabel(room)}, busy, free at ${room.freeAt} ${until}`;
+  return `${placeLabel(room)}, free at ${room.freeAt} ${until}`;
 }
 
 /** False where matchMedia is missing (old browsers, jsdom): motion is then allowed. */
@@ -82,7 +84,7 @@ const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function RoomList({ rooms, at, picked, nextFree, busy = [] }: RoomListProps) {
+export function RoomList({ rooms, at, picked, nextFree, later = [] }: RoomListProps) {
   const still = prefersReducedMotion();
   return (
     <>
@@ -91,14 +93,14 @@ export function RoomList({ rooms, at, picked, nextFree, busy = [] }: RoomListPro
       ) : (
         <FreeList rooms={rooms} at={at} picked={picked} still={still} />
       )}
-      {busy.length > 0 && <BusyList busy={busy} at={at} picked={picked} still={still} />}
+      {later.length > 0 && <LaterList later={later} still={still} />}
     </>
   );
 }
 
-type ListProps = { at: number; picked: boolean; still: boolean };
+type FreeListProps = { rooms: readonly FreeRoom[]; at: number; picked: boolean; still: boolean };
 
-function FreeList({ rooms, at, picked, still }: ListProps & { rooms: readonly FreeRoom[] }) {
+function FreeList({ rooms, at, picked, still }: FreeListProps) {
   const bestTitle = picked ? `Best at ${toHHMM(at)}` : "Best right now";
   return (
     // `relative`: popLayout lifts leaving rows out of the flow, positioned against the list.
@@ -127,19 +129,18 @@ function FreeList({ rooms, at, picked, still }: ListProps & { rooms: readonly Fr
 }
 
 /**
- * Busy rooms (DIRECTION.md § Busy rooms): below the free list, muted, each with when it
- * frees up next. Same rows, hairlines and motion as the free list; no new colours.
+ * Rooms free later (DIRECTION.md § Rooms free later): every room the free list leaves
+ * out, below it and muted, each with when it frees up next. Same rows, hairlines and
+ * motion as the free list; no new colours.
  */
-function BusyList({ busy, at, picked, still }: ListProps & { busy: readonly BusyRoom[] }) {
+function LaterList({ later, still }: { later: readonly LaterRoom[]; still: boolean }) {
   return (
     <div className="flex flex-col gap-3">
-      <h3 className="text-label text-muted-foreground uppercase">
-        {picked ? `Busy at ${toHHMM(at)}` : "Busy now"}
-      </h3>
-      <ul aria-label="Busy rooms" className="relative">
+      <h3 className="text-label text-muted-foreground uppercase">Free later</h3>
+      <ul aria-label="Rooms free later" className="relative">
         <AnimatePresence initial={false} mode="popLayout">
-          {busy.map((room, i) => (
-            <BusyRow key={room.id} room={room} index={i} still={still} />
+          {later.map((room, i) => (
+            <LaterRow key={room.id} room={room} index={i} still={still} />
           ))}
         </AnimatePresence>
       </ul>
@@ -147,12 +148,12 @@ function BusyList({ busy, at, picked, still }: ListProps & { busy: readonly Busy
   );
 }
 
-function BusyRow({ room, index, still }: { room: BusyRoom; index: number; still: boolean }) {
+function LaterRow({ room, index, still }: { room: LaterRoom; index: number; still: boolean }) {
   // A leaving row fades out over the list for 180 ms; nobody should read it.
   const present = useIsPresent();
   return (
     <m.li
-      aria-label={busyLabel(room)}
+      aria-label={laterLabel(room)}
       aria-hidden={!present || undefined}
       className={index === 0 ? FIRST_ROW_CLASS : ROW_CLASS}
       {...rowMotion(index, still)}
@@ -172,11 +173,9 @@ function BusyRow({ room, index, still }: { room: BusyRoom; index: number; still:
 }
 
 /** Right column: "free at" + the serif time, "until" (or rest of day) under it. */
-function FreeAt({ room }: { room: BusyRoom }) {
+function FreeAt({ room }: { room: LaterRoom }) {
   if (room.freeAt === null) {
-    return (
-      <span className="text-right text-muted-foreground text-sm">busy for the rest of the day</span>
-    );
+    return <span className="text-right text-muted-foreground text-sm">{NOT_FREE_AGAIN}</span>;
   }
   return (
     <div className="flex flex-col items-end text-right">
@@ -336,7 +335,7 @@ export function afterPageLoad(task: () => void): () => void {
   return () => cancelStep();
 }
 
-function NoRooms({ at, picked, nextFree }: Omit<RoomListProps, "rooms" | "busy">) {
+function NoRooms({ at, picked, nextFree }: Omit<RoomListProps, "rooms" | "later">) {
   const title = picked ? `No rooms free at ${toHHMM(at)}` : "No rooms free right now";
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-5 py-8">
