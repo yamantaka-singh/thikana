@@ -1,7 +1,7 @@
 # Thikana
 
 Free lecture halls by block, no login. Sample timetable for now: not the real Chandigarh University schedule yet. A React PWA served by [Void](https://void.cloud) on Cloudflare Workers.
-See `docs/PRD.md`, `docs/DESIGN.md` and `docs/decisions/`.
+See `docs/DESIGN.md` and `docs/decisions/`.
 
 ## Setup
 

@@ -25,3 +25,7 @@ playwright-report
 
 # OS
 .DS_Store
+
+# private planning docs, kept local only
+docs/PRD.md
+docs/Thikana-mentor-brief.pdf
