@@ -11,7 +11,7 @@ Requires Node.js `^24.22.0 || >=26.12.0` (Void's requirement) and npm.
 npm install          # also runs `void prepare` (.void/) and `npm run gen:fixtures` (sample feed)
 ```
 
-The sample feed in `fixtures/` (24 blocks × 105 rooms, about 14 MB: A1–A3, B1–B5, D1–D5, D7, D8,
+The sample feed in `fixtures/` (27 blocks × 105 rooms, about 15 MB: A1–A3, B1–B5, C1–C3, D1–D5, D7, D8,
 DD1 and DD2 on the main campus, E1–E7 on Adesh campus; D6 is the library and has no file) is
 generated, not committed: only `fixtures/blocks.json` is tracked. `npm install` and `npm ci`
 regenerate the block files through the `prepare` script; run `npm run gen:fixtures` yourself after

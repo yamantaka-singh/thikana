@@ -81,7 +81,7 @@ type BlockFile = {
 
 The format deliberately has no field for section, subject or faculty (Q2), so that information cannot leak through the file.
 
-**Blocks and campuses.** 24 blocks with lecture halls on two campuses: A1–A3, B1–B5, D1–D5, D7, D8, DD1 and DD2 on the main campus, E1–E7 on Adesh campus. D6 is the library: it has no file in the feed, and its picker tile (`CONFIG.library`) opens a short joke card instead of rooms. The format has no campus field, so the app infers it from the id (`CONFIG.campuses`: ids starting `E` are Adesh, everything else is main) until the feed carries one. Both campuses use the same hours and period grid. The sample feed (`npm run gen:fixtures`, run by `npm install`) has 7 levels (0–6) of 15 rooms per block, 105 rooms each.
+**Blocks and campuses.** 27 blocks with lecture halls on two campuses: A1–A3, B1–B5, C1–C3, D1–D5, D7, D8, DD1 and DD2 on the main campus, E1–E7 on Adesh campus. D6 is the library: it has no file in the feed, and its picker tile (`CONFIG.library`) opens a short joke card instead of rooms. The format has no campus field, so the app infers it from the id (`CONFIG.campuses`: ids starting `E` are Adesh, everything else is main) until the feed carries one. Both campuses use the same hours and period grid. The sample feed (`npm run gen:fixtures`, run by `npm install`) has 7 levels (0–6) of 15 rooms per block, 105 rooms each.
 
 ## Free-room rule
 

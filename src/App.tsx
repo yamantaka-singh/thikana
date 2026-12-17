@@ -574,8 +574,14 @@ const SELECT_CLASS = cn(
   "hover:border-border-strong hover:bg-muted active:bg-muted",
 );
 
-/** Main campus A, B, D and DD rows: the real layout, so no shift. */
-const PICKER_RUN_SIZES = [3, 5, 8, 2];
+/** Main campus A, B, C, D (with the D6 library tile) and DD rows: the real layout, so no shift. */
+const PICKER_RUNS = [
+  { letters: "A", size: 3 },
+  { letters: "B", size: 5 },
+  { letters: "C", size: 3 },
+  { letters: "D", size: 8 },
+  { letters: "DD", size: 2 },
+] as const;
 
 function PickerSkeleton() {
   return (
@@ -594,8 +600,8 @@ function PickerSkeleton() {
           <SkeletonBar className="h-4 w-28" />
         </div>
         <div className="flex flex-col">
-          {PICKER_RUN_SIZES.map((size) => (
-            <div key={size} className={PICKER_ROW_CLASS}>
+          {PICKER_RUNS.map(({ letters, size }) => (
+            <div key={letters} data-picker-skeleton-row className={PICKER_ROW_CLASS}>
               <span className="flex h-14 items-center">
                 <SkeletonBar className="h-3 w-2.5" />
               </span>

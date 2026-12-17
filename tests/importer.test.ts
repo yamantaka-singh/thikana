@@ -39,6 +39,9 @@ const BLOCK_IDS = [
   "B3",
   "B4",
   "B5",
+  "C1",
+  "C2",
+  "C3",
   "D1",
   "D2",
   "D3",
@@ -142,7 +145,7 @@ describe("fixtures", () => {
   const rooms = raw.files.flatMap((f) => f.rooms);
   const busy = raw.files.flatMap((f) => f.busy);
 
-  it("lists exactly the 24 lecture blocks in order (main campus without D6, the library, with DD1 and DD2, then Adesh E1-E7), one file each", () => {
+  it("lists exactly the 27 lecture blocks in order (main campus with C1-C3, without D6, the library, with DD1 and DD2, then Adesh E1-E7), one file each", () => {
     expect(raw.index.blocks.map((b) => b.id)).toEqual(BLOCK_IDS);
     expect(raw.files.map((f) => f.block).sort()).toEqual([...BLOCK_IDS].sort());
     for (const block of raw.index.blocks) expect(block.name).toBe(`Block ${block.id}`);
@@ -228,7 +231,7 @@ describe("importFeed: happy path", () => {
     }
   });
 
-  it("(f) emits the 24 block keys, then blocks, then sync, as JSON text; no D6", () => {
+  it("(f) emits the 27 block keys, then blocks, then sync, as JSON text; no D6", () => {
     const entries = toKvEntries(run(fixtures()));
 
     expect(entries.map((e) => e.key)).toEqual(ENTRY_KEYS);
@@ -283,7 +286,7 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
 
     const error = failureOf(raw, goodPrevious());
 
-    expect(error).toMatch(/^SyncFailure:invalid_format@files\.5\.busy\.\d+\.start/);
+    expect(error).toMatch(/^SyncFailure:invalid_format@files\.5\.busy\.\d+\.start/); // B3 is 6th
   });
 
   it("(b) an end before its start fails", () => {

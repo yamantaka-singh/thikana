@@ -27,7 +27,7 @@ export const PICKER_ROW_CLASS =
 
 /**
  * Splits the index into consecutive runs that share their leading letters (A1–A3, B1–B5,
- * D1–D8, DD1–DD2, E1–E7), so DD blocks never join the D row. Only consecutive runs are merged,
+ * C1–C3, D1–D8, DD1–DD2, E1–E7), so DD blocks never join the D row. Only consecutive runs are merged,
  * so the DOM and tab order always equal index order.
  */
 function letterRuns(blocks: readonly Block[]): BlockRun[] {

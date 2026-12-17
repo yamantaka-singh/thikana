@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Regenerate the fake campus feed in fixtures/: one file per block listed in fixtures/blocks.json
-// (24 blocks: A1-A3, B1-B5, D1-D8, DD1 and DD2 on the main campus, E1-E7 on Adesh campus; D6
+// (27 blocks: A1-A3, B1-B5, C1-C3, D1-D8, DD1 and DD2 on the main campus, E1-E7 on Adesh campus; D6
 // is the library, which has no lecture halls, so it is not in the index and gets no file).
 //
 //   npm run gen:fixtures
 //
-// The block files are git-ignored (24 x 105 rooms is ~14 MB): `npm install` and `npm ci` run this
+// The block files are git-ignored (27 x 105 rooms is ~15 MB): `npm install` and `npm ci` run this
 // script as `prepare`, so a fresh checkout has them before lint, tests or a build read them.
 // Only fixtures/blocks.json is tracked.
 //

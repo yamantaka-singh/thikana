@@ -295,7 +295,7 @@ describe("read-only routes", () => {
 });
 
 describe("importer → route integration", () => {
-  it("serves the 24 lecture blocks the importer's bulk entries hold; D6, the library, is a 404", async () => {
+  it("serves the 27 lecture blocks the importer's bulk entries hold; D6, the library, is a 404", async () => {
     const fixturesDir = fileURLToPath(new URL("../fixtures", import.meta.url));
     const entries = await seedEntries(fixturesDir, new Date("2026-12-17T20:30:00Z"));
     // The stub stores JSON.stringify(value), so this stores exactly each entry's text.
@@ -315,6 +315,9 @@ describe("importer → route integration", () => {
       "B3",
       "B4",
       "B5",
+      "C1",
+      "C2",
+      "C3",
       "D1",
       "D2",
       "D3",

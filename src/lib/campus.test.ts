@@ -7,8 +7,8 @@ describe("campusOf", () => {
     for (const id of ["E1", "E3", "E7", "E12"]) expect(campusOf(id).name).toBe("Adesh campus");
   });
 
-  it("puts A, B, D and DD blocks on the main campus, DD1 and DD2 included", () => {
-    for (const id of ["A1", "B3", "D1", "D8", "DD1", "DD2"]) {
+  it("puts A, B, C, D and DD blocks on the main campus, C1-C3, DD1 and DD2 included", () => {
+    for (const id of ["A1", "B3", "C1", "C2", "C3", "D1", "D8", "DD1", "DD2"]) {
       expect(campusOf(id).name).toBe("Main campus");
     }
   });

@@ -8,7 +8,7 @@ import { App, loadMotionFeatures } from "./App";
 import { CONFIG } from "./config";
 
 const STORAGE_KEY = "thikana:block";
-/** The main campus tiles, D6 (the library) included; DD1 and DD2 are main campus too. */
+/** The main campus tiles, D6 (the library) included; C1-C3, DD1 and DD2 are main campus too. */
 const MAIN_TILES = [
   "A1",
   "A2",
@@ -18,6 +18,9 @@ const MAIN_TILES = [
   "B3",
   "B4",
   "B5",
+  "C1",
+  "C2",
+  "C3",
   "D1",
   "D2",
   "D3",
@@ -170,38 +173,38 @@ describe("App: block resolution", () => {
     expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/D8"]);
   });
 
-  it("?block=C1 (not in the index) shows the picker and ignores C1's block file", async () => {
-    window.history.replaceState(null, "", "/?block=C1");
+  it("?block=C9 (not in the index) shows the picker and ignores C9's block file", async () => {
+    window.history.replaceState(null, "", "/?block=C9");
     let releaseIndex: (r: Response) => void = () => {};
     const fetchMock = mockFetch({
       index: () => new Promise<Response>((resolve) => (releaseIndex = resolve)),
     });
     render(<App />);
-    await waitFor(() => expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C1"]));
-    // C1's (valid) file arrives before the index does.
+    await waitFor(() => expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C9"]));
+    // C9's (valid) file arrives before the index does.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
     releaseIndex(json(INDEX));
 
     await pickerHeading();
-    expect(screen.queryByRole("heading", { name: "Block C1" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Block C9" })).toBeNull();
     expect(screen.queryByRole("button", { name: /change block/i })).toBeNull();
     expect(window.location.search).toBe("");
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C1"]);
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C9"]);
   });
 
   it("drops an unlisted ?block= file unread and opens the stored block instead", async () => {
     window.localStorage.setItem(STORAGE_KEY, "B3");
-    window.history.replaceState(null, "", "/?block=C1");
-    // Read, C1's malformed file would clear the stored key.
+    window.history.replaceState(null, "", "/?block=C9");
+    // Read, C9's malformed file would clear the stored key.
     const fetchMock = mockFetch({
       block: (url) =>
-        url.endsWith("/C1") ? new Response("{ not json", { status: 200 }) : json(blockFile("B3")),
+        url.endsWith("/C9") ? new Response("{ not json", { status: 200 }) : json(blockFile("B3")),
     });
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Block B3" })).toBeTruthy();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C1", "/api/blocks/B3"]);
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C9", "/api/blocks/B3"]);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("B3");
     expect(window.location.search).toBe("");
   });
@@ -239,7 +242,7 @@ describe("App: block resolution", () => {
     fireEvent.click(screen.getByRole("button", { name: /change block/i }));
 
     await pickerHeading();
-    expect(blockButtons()).toHaveLength(18);
+    expect(blockButtons()).toHaveLength(MAIN_TILES.length);
     expect(screen.getByRole("button", { name: "Block B3" }).getAttribute("aria-current")).toBe(
       "true",
     );
@@ -257,6 +260,13 @@ function rowIds(id: string): string[] {
   return within(row)
     .getAllByRole("button")
     .map((b) => b.textContent ?? "");
+}
+
+/** The picker's row letters, top to bottom (the letter column is aria-hidden). */
+function rowLetters(): string[] {
+  return [...document.querySelectorAll("main span[aria-hidden='true']")]
+    .map((el) => el.textContent ?? "")
+    .filter((text) => /^[A-Z]+$/.test(text));
 }
 
 const campusRadio = (name: string) => {
@@ -321,10 +331,14 @@ describe("App: campus tabs", () => {
     expect(blockButtons().map((b) => b.textContent)).toEqual(MAIN_TILES);
   });
 
-  it("groups rows by the leading letters: A, B, D and DD on main, E on Adesh", async () => {
+  it("groups rows by the leading letters: A, B, C, D and DD on main, E on Adesh", async () => {
     mockFetch();
     render(<App />);
     await pickerHeading();
+
+    expect(rowLetters()).toEqual(["A", "B", "C", "D", "DD"]);
+    expect(rowIds("B1")).toEqual(["B1", "B2", "B3", "B4", "B5"]);
+    expect(rowIds("C1")).toEqual(["C1", "C2", "C3"]);
 
     expect(rowIds("D1")).toEqual(["D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8"]);
     expect(rowIds("DD1")).toEqual(["DD1", "DD2"]);
@@ -475,6 +489,23 @@ describe("App: loading and failure states", () => {
     release(json(INDEX));
     await pickerHeading();
     expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("the picker skeleton has the main campus rows (A, B, C, D with D6, DD), so nothing shifts", async () => {
+    let release: (r: Response) => void = () => {};
+    mockFetch({ index: () => new Promise<Response>((resolve) => (release = resolve)) });
+    const { container } = render(<App />);
+
+    const skeletonRows = [...container.querySelectorAll("[data-picker-skeleton-row]")];
+    const skeletonSizes = skeletonRows.map(
+      (row) => row.querySelectorAll(".h-14.rounded-lg").length,
+    );
+
+    release(json(INDEX));
+    await pickerHeading();
+    const realSizes = rowLetters().map((letters) => rowIds(`${letters}1`).length);
+    expect(realSizes).toEqual([3, 5, 3, 8, 2]);
+    expect(skeletonSizes).toEqual(realSizes);
   });
 
   it("503 shows the calm 'No timetable yet' state", async () => {
