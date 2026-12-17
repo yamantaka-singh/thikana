@@ -1573,7 +1573,10 @@ describe("index.html: search and answer-engine metadata", () => {
     expect(description).toMatch(/Chandigarh University/);
     expect(description).toMatch(/no login/i);
     expect(doc.title.startsWith("Thikana")).toBe(true);
-    expect(meta('meta[name="theme-color"]')).toBe("#FAF9F5");
+    // One theme colour per scheme: the cream and dark grounds of src/index.css.
+    expect(meta('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')).toBe("#FAF9F5");
+    expect(meta('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]')).toBe("#1A1915");
+    expect(doc.querySelectorAll('meta[name="theme-color"]')).toHaveLength(2);
   });
 
   it("has Open Graph and Twitter tags without a domain-bound URL", () => {
@@ -1608,7 +1611,7 @@ describe("index.html: search and answer-engine metadata", () => {
 
   it("has the PWA basics that need no JavaScript", () => {
     expect(meta('meta[name="apple-mobile-web-app-title"]')).toBe("Thikana");
-    expect(meta('meta[name="color-scheme"]')).toBe("light");
+    expect(meta('meta[name="color-scheme"]')).toBe("light dark");
     const fallback = doc.querySelector("body > noscript")?.textContent ?? "";
     expect(fallback).toMatch(/JavaScript/);
   });

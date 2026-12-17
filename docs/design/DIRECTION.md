@@ -1,6 +1,6 @@
 # Thikana design direction (v1)
 
-**Mood: calm, warm, exact.** A student glances at a phone between classes. The screen reads like a well-set printed timetable on warm paper: one clay accent, ink-black figures, hairline rules, nothing that shouts. `src/index.css` is the only tokens file and implements everything below. **Dark mode is out of scope for v1.** The tokens are named so a `.dark` block can be added later (Q22).
+**Mood: calm, warm, exact.** A student glances at a phone between classes. The screen reads like a well-set printed timetable on warm paper: one clay accent, ink-black figures, hairline rules, nothing that shouts. `src/index.css` is the only tokens file and implements everything below. Dark mode follows the phone's own setting (`prefers-color-scheme`), CSS only: see § Dark mode.
 
 ## Type
 Source Serif 4 Variable (display: block ids and names, the big time). Inter Variable (all UI). Latin subset only. **Every number and time uses tabular figures** (`tabular-nums`, set on `body`).
@@ -41,6 +41,24 @@ Headings use `text-wrap: balance` and copy uses `text-wrap: pretty`. Paragraphs 
 | border / border-strong | `#E3DFD3` / `#CFC9BA` | hairlines (decorative; components are identified by their text labels) | 1.26 / 1.57:1 |
 
 Clay text never sits on a background darker than `muted`.
+
+## Dark mode
+The same printed timetable, read under a desk lamp. When the phone is set to dark, one `@media (prefers-color-scheme: dark)` block in `src/index.css` redefines every token above; components never name a colour, so nothing else changes and it costs no JavaScript. The ground is a warm near-black (never `#000`, which smears on OLED and feels cold), cards lift one quiet step above it, ink becomes a soft ivory rather than white so long lists do not glare, and the clay is brightened until it reads on dark while staying terracotta, still the one accent. Hairlines stay hairlines. `color-scheme: light dark` lets scrollbars, native pickers and the select popup follow, and two `theme-color` metas colour the browser chrome per scheme. The manifest keeps the light colours (it allows only one; the splash shows the cream icon). `src/theme.test.ts` re-measures every pair below in both schemes.
+
+| Token | Hex | Use | Contrast |
+|---|---|---|---|
+| background | `#1A1915` | warm near-black ground | — |
+| foreground | `#EFECE3` | soft ivory ink | 14.89:1 on bg, 13.15:1 on card, 11.64:1 on muted |
+| card / popover | `#252420` | tiles, panels, select popup (one step up) | 1.13:1 on bg |
+| muted | `#2F2D28` | hover, skeleton, alerts | 1.28:1 on bg |
+| muted-foreground | `#A39F93` | secondary text, select chevron | 6.65:1 on bg, 5.20:1 on muted, 5.87:1 on card |
+| primary (clay) | `#E0845F` | the one accent, focus ring | 6.40:1 on bg, 5.65:1 on card, 5.00:1 on muted |
+| primary-foreground | `#1A1915` | dark ink on clay | 6.40:1 (7.96:1 on hover `#EB9B7A`) |
+| primary-soft | `#3B3028` | popup row hover tint (clay 12 % on card) | ink 10.84:1, clay 4.66:1 on it |
+| destructive | `#F0907A` | errors (clay hue, lighter on dark) | 7.52:1 on bg, 6.64:1 on card |
+| border / border-strong | `#39362F` / `#524E45` | hairlines (decorative) | 1.46 / 2.12:1 on bg |
+
+The popup's shadow is a token too (`--popup-shadow`): 6 % ink in light, 40 % black in dark, where a faint shadow would vanish. The install invite keeps the real cream home-screen icon on the dark card, framed by its hairline, because it shows what the student will actually get.
 
 ## Motion (spec for T6; T4 only ships colour and press transitions)
 - **Durations:** 100 ms press; 150 ms hover and colour; 240 ms screen swap (picker to list, View Transition cross-fade); 320 ms list-row enter and 180 ms exit; 30 ms stagger, capped at 8 rows.
@@ -135,7 +153,7 @@ One `MakerCorner` group, after `<main>` on every screen (picker, loading, block,
 - **Rest:** card surface, hairline border, ink label.
 - **Hover** (pointer devices only): muted surface, `border-strong`.
 - **Pressed:** scale 0.97 plus muted surface, for tap feedback.
-- **Focus-visible:** a 2 px clay ring with a 2 px cream offset, on every control. It is never removed.
+- **Focus-visible:** a 2 px clay ring with a 2 px offset on the page ground, on every control. It is never removed.
 - **Selected** (current block): clay border and clay id, plus `aria-current`.
 - **Disabled:** 50 % opacity, no pointer events. Inactive controls are exempt from contrast rules.
 - **Loading:** a skeleton with the same geometry as the loaded screen. No spinners, no layout shift.
