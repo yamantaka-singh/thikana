@@ -388,8 +388,7 @@ export function App() {
               ))}
             {screen.kind === "not-synced" && (
               <StatePanel role="status" title="No timetable yet">
-                Thikana loads the timetable from the university each night. Check back tomorrow
-                morning.
+                The timetable has not loaded yet. Check back soon.
               </StatePanel>
             )}
             {screen.kind === "error" && (
@@ -581,6 +580,8 @@ function PickerSkeleton() {
       <div aria-hidden="true" className="flex flex-col gap-3">
         <SkeletonBar className="my-1 h-7 w-4/5" />
         <SkeletonBar className="my-1 h-4 w-3/5" />
+        {/* The sample-data line under the intro, so the picker does not shift when it lands. */}
+        {CONFIG.sampleData && <SkeletonBar className="my-1 h-3 w-2/5" />}
       </div>
       <div aria-hidden="true" className="flex flex-col">
         {/* The campus tabs: two 44 px labels over one hairline, 24 px apart. */}
@@ -617,14 +618,13 @@ function BlockSkeleton({ index }: { index: BlockIndex | null }) {
         <SkeletonBar className="my-1 h-9 w-44" />
         <SkeletonBar className="my-1 h-4 w-28" />
       </div>
-      {/* The index is synced with the block files, so its banners match what will load. */}
-      {index && (
-        <FreshnessBanners
-          updatedAt={index.updatedAt}
-          examWeeks={examWeeksOf(index)}
-          now={new Date()}
-        />
-      )}
+      {/* The index is synced with the block files, so its banners match what will load. Before
+          the index arrives (a remembered block opening first) only the sample notice is known. */}
+      <FreshnessBanners
+        updatedAt={index?.updatedAt ?? new Date().toISOString()}
+        examWeeks={index ? examWeeksOf(index) : CONFIG.examWeeks}
+        now={new Date()}
+      />
       <div aria-hidden="true" className="flex flex-col gap-4">
         <SkeletonBar className="my-1 h-5 w-40" />
         <div className="flex gap-3">

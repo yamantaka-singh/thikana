@@ -482,7 +482,9 @@ describe("App: loading and failure states", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "No timetable yet" })).toBeTruthy();
-    expect(screen.getByText(/each night/i)).toBeTruthy();
+    expect(screen.getByText(/check back soon/i)).toBeTruthy();
+    // The copy must not promise nightly university data while the feed is a sample.
+    expect(screen.queryByText(/each night|from the university/i)).toBeNull();
     expect(screen.queryByText(ERROR_TEXT)).toBeNull();
   });
 
@@ -1195,6 +1197,83 @@ describe("App: freshness", () => {
   });
 });
 
+describe("App: sample-data notice", () => {
+  const withSampleData = async (value: boolean, run: () => Promise<void>) => {
+    const saved = CONFIG.sampleData;
+    CONFIG.sampleData = value;
+    try {
+      await run();
+    } finally {
+      CONFIG.sampleData = saved;
+    }
+  };
+
+  it("ships with the flag on: the notice is the default until the real feed", () => {
+    expect(CONFIG.sampleData).toBe(true);
+  });
+
+  it("shows a status banner above the time heading when sampleData is true", async () => {
+    await withSampleData(true, async () => {
+      await openB3();
+
+      const banner = screen.getByRole("status", { name: "Sample timetable" });
+      expect(banner.textContent).toContain("Not the real Chandigarh University schedule yet");
+      expect(banner.textContent).toContain("check the door");
+      const heading = screen.getByRole("heading", { name: /^Free now/ });
+      expect(
+        banner.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+  });
+
+  it("shows no sample banner when sampleData is false", async () => {
+    await withSampleData(false, async () => {
+      await openB3();
+
+      expect(screen.queryByRole("status", { name: "Sample timetable" })).toBeNull();
+      expect(screen.queryByText(/Not the real Chandigarh University/)).toBeNull();
+    });
+  });
+
+  it("keeps the sample banner next to the stale and exam banners", async () => {
+    await withSampleData(true, async () => {
+      await openB3({ ...B3, updatedAt: "2026-12-09T06:22:00.000Z" });
+
+      expect(screen.getByRole("status", { name: "Sample timetable" })).toBeTruthy();
+      expect(screen.getByRole("status", { name: /out of date/i })).toBeTruthy();
+    });
+  });
+
+  it("adds a short line to the picker, and only while sampleData is true", async () => {
+    await withSampleData(true, async () => {
+      mockFetch();
+      render(<App />);
+      await pickerHeading();
+      expect(screen.getByText("Sample timetable for now: check the door.")).toBeTruthy();
+    });
+    cleanup();
+    await withSampleData(false, async () => {
+      mockFetch();
+      render(<App />);
+      await pickerHeading();
+      expect(screen.queryByText(/Sample timetable for now/)).toBeNull();
+    });
+  });
+
+  it("shows the notice in the block skeleton too, so nothing shifts when the file arrives", async () => {
+    await withSampleData(true, async () => {
+      window.localStorage.setItem(STORAGE_KEY, "B3");
+      let release: (r: Response) => void = () => {};
+      mockFetch({ index: () => new Promise<Response>((resolve) => (release = resolve)) });
+      render(<App />);
+
+      expect(await screen.findByRole("status", { name: "Sample timetable" })).toBeTruthy();
+      release(json(INDEX));
+      await screen.findByRole("heading", { name: "Block B3" });
+    });
+  });
+});
+
 // ---------------------------------------------------------------------------
 // T6: motion must degrade to plain updates
 // ---------------------------------------------------------------------------
@@ -1479,6 +1558,38 @@ describe("index.html: search and answer-engine metadata", () => {
     expect(doc.querySelector('link[rel="canonical"]')).toBeNull();
   });
 
+  it("is noindex exactly while CONFIG.sampleData is true, and robots.txt still allows crawlers", () => {
+    const robots = doc.querySelector('meta[name="robots"]')?.getAttribute("content") ?? null;
+    if (CONFIG.sampleData) expect(robots).toBe("noindex");
+    else expect(robots).toBeNull();
+  });
+
+  it("does not claim real or nightly university data anywhere in the page copy", () => {
+    const description = meta('meta[name="description"]');
+    const answers = faq().map((q) => q.acceptedAnswer.text);
+    const official = faq().find((q) => /official/i.test(q.name))?.acceptedAnswer.text ?? "";
+    if (CONFIG.sampleData) {
+      expect(description).toMatch(/sample/i);
+      expect(official).toMatch(/sample/i);
+      expect(answers.join(" ")).not.toMatch(/published timetable|each night|nightly/i);
+    }
+  });
+
+  it("has the PWA basics that need no JavaScript", () => {
+    expect(meta('meta[name="apple-mobile-web-app-title"]')).toBe("Thikana");
+    expect(meta('meta[name="color-scheme"]')).toBe("light");
+    const fallback = doc.querySelector("body > noscript")?.textContent ?? "";
+    expect(fallback).toMatch(/JavaScript/);
+  });
+
+  it("repeats the meta description in the manifest and sets the install identity", () => {
+    const viteConfig = readFileSync(join(process.cwd(), "vite.config.ts"), "utf8");
+    expect(viteConfig).toContain(JSON.stringify(meta('meta[name="description"]')));
+    expect(viteConfig).toMatch(/\bid: "\/"/);
+    expect(viteConfig).toContain('categories: ["education", "utilities"]');
+    expect(viteConfig).toContain("maxEntries: 30");
+  });
+
   it("describes a free WebApplication", () => {
     const app = ld()["@graph"].find((n) => n["@type"] === "WebApplication");
     expect(app).toMatchObject({
@@ -1523,5 +1634,11 @@ describe("public: robots.txt and llms.txt", () => {
     expect(llms).toContain(CONFIG.campusClose);
     expect(llms).toContain(CONFIG.suggestionsUrl);
     for (const id of IDS) expect(llms).toContain(id);
+  });
+
+  it("llms.txt says the timetable is a sample while CONFIG.sampleData is true", () => {
+    const llms = read("llms.txt");
+    if (CONFIG.sampleData) expect(llms).toMatch(/sample timetable/i);
+    expect(llms).not.toMatch(/published timetable/i);
   });
 });

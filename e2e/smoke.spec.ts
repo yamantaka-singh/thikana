@@ -11,6 +11,21 @@ test("GET /api/blocks serves the seeded index as cacheable JSON", async ({ reque
   expect(body.blocks.map((b) => b.id)).toContain("B3");
 });
 
+test("pages and API answer with the security headers from public/_headers and the route", async ({
+  request,
+}) => {
+  const page = await request.get("/");
+  expect(page.headers()["content-security-policy"]).toContain("default-src 'self'");
+  expect(page.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(page.headers()["x-frame-options"]).toBe("DENY");
+
+  const api = await request.get("/api/blocks");
+  expect(api.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(api.headers()["cross-origin-resource-policy"]).toBe("same-origin");
+  expect(api.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(api.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+});
+
 test("home page renders Thikana", async ({ page }) => {
   await page.goto("/");
 

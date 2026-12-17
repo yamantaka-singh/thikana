@@ -11,6 +11,14 @@ test("a picked block reloads offline from the service worker with the same rows"
   context,
   page,
 }) => {
+  // The CSP in public/_headers must not block anything the app needs: collect every console
+  // error that names it, across load, block pick, a reload and the offline reload.
+  const cspErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && /Content Security Policy|Refused to/.test(message.text())) {
+      cspErrors.push(message.text());
+    }
+  });
   await page.clock.install({ time: NOW });
   await page.goto("/");
   await page.getByRole("button", { name: "Block B3" }).click();
@@ -39,6 +47,7 @@ test("a picked block reloads offline from the service worker with the same rows"
   await expect(freeRooms(page)).toHaveText(onlineRows);
   await expect(page.getByText(/^per timetable/)).toBeVisible();
   await context.setOffline(false);
+  expect(cspErrors).toEqual([]);
 });
 
 test("manifest is installable and every icon is a PNG", async ({ page, request }) => {
@@ -52,7 +61,9 @@ test("manifest is installable and every icon is a PNG", async ({ page, request }
   expect(manifest).toMatchObject({
     name: "Thikana",
     short_name: "Thikana",
-    description: expect.any(String),
+    description: expect.stringContaining("lecture halls"),
+    id: "/",
+    categories: ["education", "utilities"],
     start_url: "/",
     display: "standalone",
     theme_color: "#FAF9F5",

@@ -10,7 +10,7 @@
     "postinstall": "void prepare",
     "prepare": "node scripts/gen-fixtures.mjs",
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "node scripts/gen-fixtures.mjs && vite build",
     "preview": "vite preview",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",

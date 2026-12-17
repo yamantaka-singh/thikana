@@ -89,6 +89,12 @@ D6 is the library, so the feed has no file for it, but students still look for i
 - **Motion:** "Shh." is clay, weight 500, and wobbles once (rotate −9° to 7° and settling, 560 ms, swap easing, about its baseline). Nothing else moves. Under `prefers-reduced-motion: reduce` it never gets the animation class.
 - **Deep links:** `?block=D6`, or a D6 stored by an older version, open the same card with no block request.
 
+## Sample-data notice
+While the feed is the made-up sample timetable (`CONFIG.sampleData`, true until the real feed ships), the app says so, calmly, and the page carries `noindex`.
+- **Block screen:** one more banner in the freshness stack, first in the stack and above the time heading: the info icon in clay, title "Sample timetable", one muted line "Not the real Chandigarh University schedule yet: check the door." The same `Alert` look and `role="status"` as the stale and exam banners. The block skeleton draws it too, so nothing shifts when the file arrives.
+- **Picker:** one 14 px muted line under the intro, "Sample timetable for now: check the door." The picker skeleton gets a matching 12 px bar.
+- **Off switch:** `CONFIG.sampleData = false` removes both, with the `noindex` meta and the "sample" wording in `index.html` and `public/llms.txt` (a test fails while the meta and the flag disagree).
+
 ## Time select
 One native `<select>` sets the time (the level select beside it is described below); there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".
 - **Options:** first "Now" (value `now`; the heading above names the live time), then the lecture period starts in `CONFIG.periodStarts` (09:30, 10:20, 11:10, 12:10, 13:00, 13:55, 14:45, 15:35), labelled `HH:MM`. The slots come from `CONFIG`, never typed out in the component. "Now" follows the clock; a slot fixes the time.

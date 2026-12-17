@@ -151,6 +151,23 @@ function buildBlock(block) {
 const INDEX_FILE = "blocks.json";
 const index = JSON.parse(readFileSync(join(FIXTURES_DIR, INDEX_FILE), "utf8"));
 
+// Same pattern as BLOCK_ID in shared/types.ts. An id becomes a file name below, so anything
+// else (`../x`, a slash, lower case) stops the run before a path is built or a file removed.
+const BLOCK_ID = /^[A-Z0-9]{1,8}$/;
+if (!Array.isArray(index.blocks)) {
+  console.error(`${INDEX_FILE}: "blocks" must be an array`);
+  process.exit(1);
+}
+const badIds = index.blocks
+  .map((block) => block?.id)
+  .filter((id) => typeof id !== "string" || !BLOCK_ID.test(id));
+if (badIds.length > 0) {
+  console.error(
+    `${INDEX_FILE}: invalid block id ${badIds.map((id) => JSON.stringify(id)).join(", ")}; each must match ${BLOCK_ID}`,
+  );
+  process.exit(1);
+}
+
 // A block dropped from the index must not linger: the worker imports every fixtures/*.json.
 const listed = new Set(index.blocks.map(({ id }) => `${id}.json`));
 for (const name of readdirSync(FIXTURES_DIR)) {

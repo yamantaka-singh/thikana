@@ -3,8 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Find free lecture halls by block at Chandigarh University right now. No login: pick your block and see which rooms are empty." />
+    <meta name="description" content="Free lecture halls by block, no login. Sample timetable for now: not the real Chandigarh University schedule yet." />
     <meta name="theme-color" content="#FAF9F5" />
+    <meta name="color-scheme" content="light" />
+    <meta name="apple-mobile-web-app-title" content="Thikana" />
+    <!-- Sample timetable until the real feed: keep out of search results. Remove this line with
+         CONFIG.sampleData (src/config.ts); robots.txt stays Allow so crawlers can read it. -->
+    <meta name="robots" content="noindex" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
@@ -12,11 +17,11 @@
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Thikana" />
     <meta property="og:title" content="Thikana · free lecture halls now" />
-    <meta property="og:description" content="Find free lecture halls by block at Chandigarh University right now. No login: pick your block and see which rooms are empty." />
+    <meta property="og:description" content="Free lecture halls by block, no login. Sample timetable for now: not the real Chandigarh University schedule yet." />
     <meta property="og:image" content="/pwa-512x512.png" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Thikana · free lecture halls now" />
-    <meta name="twitter:description" content="Find free lecture halls by block at Chandigarh University right now. No login: pick your block and see which rooms are empty." />
+    <meta name="twitter:description" content="Free lecture halls by block, no login. Sample timetable for now: not the real Chandigarh University schedule yet." />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -24,7 +29,7 @@
           {
             "@type": "WebApplication",
             "name": "Thikana",
-            "description": "Free lecture halls by block at Chandigarh University, right now. No login.",
+            "description": "Free lecture halls by block, right now. Unofficial student project that runs on a sample timetable for now. No login.",
             "applicationCategory": "EducationalApplication",
             "operatingSystem": "Any",
             "isAccessibleForFree": true,
@@ -38,7 +43,7 @@
                 "name": "What is Thikana?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Thikana is a free web app that shows which lecture halls are empty right now, block by block, at Chandigarh University. There is no login."
+                  "text": "Thikana is a free, unofficial student web app that shows which lecture halls are empty right now, block by block, for Chandigarh University. For now it runs on a sample timetable. There is no login."
                 }
               },
               {
@@ -62,7 +67,7 @@
                 "name": "Is Thikana official?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. Thikana is an unofficial student project. It works from the published timetable, so check the door before you settle in."
+                  "text": "No. Thikana is an unofficial student project, not run by the university. For now it shows a sample timetable, not the real one, so check the door before you settle in."
                 }
               }
             ]
@@ -72,6 +77,7 @@
     </script>
   </head>
   <body>
+    <noscript>Thikana needs JavaScript to show which lecture halls are free. Turn it on and reload.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

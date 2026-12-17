@@ -1,6 +1,6 @@
 # Thikana
 
-Find a free classroom right now. A React PWA served by [Void](https://void.cloud) on Cloudflare Workers.
+Free lecture halls by block, no login. Sample timetable for now: not the real Chandigarh University schedule yet. A React PWA served by [Void](https://void.cloud) on Cloudflare Workers.
 See `docs/PRD.md`, `docs/DESIGN.md` and `docs/decisions/`.
 
 ## Setup
@@ -25,7 +25,7 @@ and refuses to build if `.env.example`, `.env.local` or `.dev.vars` exist.
 | Command | What it does |
 |---|---|
 | `npm run dev` | Dev server (prints the local cron trigger command) |
-| `npm run build` | Production build → `dist/client` (browser) and `dist/ssr` (Worker) |
+| `npm run build` | Regenerate the sample feed, then the production build → `dist/client` (browser) and `dist/ssr` (Worker) |
 | `npm run preview` | Serve the production build locally in workerd |
 | `npm run serve:e2e` | Build, serve on 127.0.0.1:4173, run the cron once to seed KV |
 | `npm run lint` / `typecheck` / `test` | Biome, `tsc --noEmit`, Vitest |

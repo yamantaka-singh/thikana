@@ -1,8 +1,9 @@
-import { CalendarClock, History } from "lucide-react";
+import { CalendarClock, History, Info } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { campusNow } from "@/lib/freeRooms";
 import { inExamWeek, isStale, updatedLabel } from "@/lib/freshness";
+import { CONFIG } from "../config";
 
 export type ExamWeeks = readonly { from: string; to: string }[];
 
@@ -14,13 +15,22 @@ type FreshnessBannersProps = {
   now: Date;
 };
 
-/** Calm notices above the list: data is old, or it is exam week. Renders nothing otherwise. */
+/**
+ * Calm notices above the list: the timetable is a sample (`CONFIG.sampleData`), the data is old,
+ * or it is exam week. Renders nothing otherwise.
+ */
 export function FreshnessBanners({ updatedAt, examWeeks, now }: FreshnessBannersProps) {
   const stale = isStale(updatedAt, now);
   const exam = inExamWeek(campusNow(now).isoDate, examWeeks);
-  if (!stale && !exam) return null;
+  const sample = CONFIG.sampleData;
+  if (!sample && !stale && !exam) return null;
   return (
     <div className="flex flex-col gap-3">
+      {sample && (
+        <Banner icon={<Info aria-hidden="true" />} title="Sample timetable">
+          Not the real Chandigarh University schedule yet: check the door.
+        </Banner>
+      )}
       {stale && (
         <Banner icon={<History aria-hidden="true" />} title="This timetable may be out of date">
           The last update was {updatedLabel(updatedAt, now)}. Rooms may have changed since, so check

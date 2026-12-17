@@ -14,5 +14,17 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-registerSW({ immediate: true });
+registerSW({
+  immediate: true,
+  // Installed PWAs stay in memory for days: ask for a newer worker each time the app comes
+  // back to the front, not only on a cold start. The new worker skips waiting and takes over.
+  onRegisteredSW(_url, registration) {
+    if (!registration) return;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      // Offline the check fails by design; the cached worker keeps serving.
+      registration.update().catch(() => undefined);
+    });
+  },
+});
 startAnalytics();

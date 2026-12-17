@@ -27,6 +27,15 @@ export const CONFIG = {
    * "remove d6 it is star library ... a good developer joke when someone clicks d6".
    */
   library: { id: "D6", name: "Block D6, library", after: "D5" },
+  /**
+   * True while the feed is the made-up sample timetable (fixtures/, 24 blocks x 105 rooms), not
+   * the real Chandigarh University schedule. While true the block screen and the picker say so,
+   * and index.html carries `<meta name="robots" content="noindex">`. Source: user chose "banner +
+   * noindex" for the first deploy. ponytail: when the real feed ships, set this to false, delete
+   * the noindex meta and the "sample" copy in index.html, public/llms.txt and the FAQ; a test
+   * fails while the meta and this flag disagree.
+   */
+  sampleData: true,
   /** Exam-week ranges (inclusive ISO dates) until the feed provides them (FR-7). */
   examWeeks: [] as { from: string; to: string }[],
   /** Rooms free for fewer minutes than this are hidden (Q17). */

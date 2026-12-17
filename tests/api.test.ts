@@ -54,6 +54,13 @@ function expectNoCookie(res: Response): void {
   expect(res.headers.get("access-control-allow-origin")).toBeNull();
 }
 
+/** Every API response, error or not, carries the same three hardening headers. */
+function expectHardened(res: Response): void {
+  expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+  expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+}
+
 /** The only log line is the fixed text plus the error name: no message, no stack. */
 function expectLoggedNameOnly(log: { mock: { calls: unknown[][] } }): void {
   expect(log.mock.calls).toEqual([["kv read failed", "Error"]]);
@@ -243,6 +250,26 @@ describe("GET /api/blocks error and cookie rules", () => {
     expectNoCookie(empty);
     expectNoCookie(ok);
     expect(keysRead(get)).toEqual(["blocks", "blocks"]);
+  });
+});
+
+describe("API hardening headers", () => {
+  it("sets nosniff, same-origin CORP and no-referrer on 200, 404, 503 and 500", async () => {
+    const notSynced = await getBlocks();
+    await kv.put("blocks", index);
+    await kv.put("block:B3", blockFile("B3"));
+    const ok = await getBlocks();
+    const okBlock = await getBlock("B3");
+    const unknown = await getBlock("Z9");
+    const invalid = await getBlock("../sync");
+    vi.spyOn(kv, "get").mockRejectedValue(new Error("boom"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = await getBlock("B3");
+
+    expect([notSynced, ok, okBlock, unknown, invalid, failed].map((r) => r.status)).toEqual([
+      503, 200, 200, 404, 404, 500,
+    ]);
+    for (const res of [notSynced, ok, okBlock, unknown, invalid, failed]) expectHardened(res);
   });
 });
 

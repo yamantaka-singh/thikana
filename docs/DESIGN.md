@@ -15,7 +15,7 @@ Status: design agreed on 2026-12-17. No code yet.
 | Q5 | Problem validation | Skipped: the problem is known first-hand. |
 | Q6 | Which rooms | Lecture halls only. Labs and restricted rooms are left out of the data. |
 | Q7 | Sponsor | A faculty member or HoD pitches the data feed to IT. |
-| Q8 | Accuracy | Up to about 10% wrong is acceptable. Results are labelled "per timetable". A banner shows during exam weeks unless the feed covers the exam schedule. |
+| Q8 | Accuracy | Up to about 10% wrong is acceptable. Results are labelled "per timetable". A banner shows during exam weeks unless the feed covers the exam schedule. While the feed is the made-up sample (`CONFIG.sampleData`), every block screen says so and the page is `noindex`. |
 | Q9 | Maintenance | Near-zero operations work. Documented handover to a student tech club or to IT before the founders graduate. |
 | Q10 | Success | 300 weekly active students within one semester of launch at a single block. Under 50: stop or rethink. |
 | Q11 | Login | None, unless IT makes login a condition of the data. Fallback: college-email magic link. Never CUIMS sign-in. |

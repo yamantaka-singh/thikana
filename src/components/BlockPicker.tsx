@@ -97,6 +97,9 @@ export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
         <p className="max-w-[36ch] text-muted-foreground">
           Pick it once. Thikana remembers it on this phone.
         </p>
+        {CONFIG.sampleData && (
+          <p className="text-muted-foreground text-sm">Sample timetable for now: check the door.</p>
+        )}
       </div>
 
       <div className="flex flex-col">

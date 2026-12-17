@@ -5,11 +5,19 @@ import { kv } from "void/kv";
 export const CACHE_OK = "public, max-age=300, stale-while-revalidate=86400";
 const NO_STORE = "no-store";
 
-// No `set-cookie`, no CORS headers: the API is anonymous and same-origin.
+// No `set-cookie`, no CORS headers: the API is anonymous and same-origin. The three
+// hardening headers repeat what public/_headers sets, so the API stays covered if that file is
+// ever dropped: no MIME sniffing, no cross-origin embedding of the body, no referrer to leak.
 function json(body: string, status: number, cacheControl: string): Response {
   return new Response(body, {
     status,
-    headers: { "content-type": "application/json", "cache-control": cacheControl },
+    headers: {
+      "content-type": "application/json",
+      "cache-control": cacheControl,
+      "x-content-type-options": "nosniff",
+      "cross-origin-resource-policy": "same-origin",
+      "referrer-policy": "no-referrer",
+    },
   });
 }
 
