@@ -790,6 +790,109 @@ describe("App: rooms free later", () => {
   });
 });
 
+function levelSelect(): HTMLSelectElement {
+  const select = screen.getByRole("combobox", { name: "Level" });
+  if (!(select instanceof HTMLSelectElement))
+    throw new Error("the Level control is not a <select>");
+  return select;
+}
+/** Picks an option of the level select by its value: "all" or a floor number. */
+const pickLevel = (value: string) => fireEvent.change(levelSelect(), { target: { value } });
+
+describe("App: level filter", () => {
+  const laterLabels = () =>
+    within(screen.getByRole("list", { name: "Rooms free later" }))
+      .getAllByRole("listitem")
+      .map((li) => li.getAttribute("aria-label"));
+
+  it("offers 'All levels' first, then the file's floors in order, named like the rows", async () => {
+    await openB3({
+      ...B3,
+      rooms: [
+        { id: "B3-204", floor: 2 },
+        { id: "B3-001", floor: 0 },
+        { id: "B3-101", floor: 1 },
+        { id: "B3-205", floor: 2 },
+      ],
+    });
+
+    const options = Array.from(levelSelect().options, (o) => [o.value, o.textContent]);
+    expect(options).toEqual([
+      ["all", "All levels"],
+      ["0", "Ground level"],
+      ["1", "Level 1"],
+      ["2", "Level 2"],
+    ]);
+    expect(levelSelect().value).toBe("all");
+  });
+
+  it("Level 2 shows only level-2 rooms in the free and later lists; the hall count stays the block's", async () => {
+    await openB3();
+
+    pickLevel("2");
+
+    expect(rowLabels()).toEqual(["Free longest: B3-204, level 2, free for the rest of the day"]);
+    expect(laterLabels()).toEqual(["B3-205, level 2, free at 12:20 until 15:00"]);
+    expect(screen.getByText("4 lecture halls")).toBeTruthy();
+
+    pickLevel("1");
+
+    expect(rowLabels()).toEqual([
+      "Free longest: B3-102, level 1, free until 14:40",
+      "B3-101, level 1, free until 13:00",
+    ]);
+    expect(screen.queryByRole("list", { name: "Rooms free later" })).toBeNull();
+
+    pickLevel("all");
+
+    expect(rowLabels()).toHaveLength(3);
+  });
+
+  it("keeps the level when the time changes", async () => {
+    await openB3();
+    pickLevel("2");
+
+    pickTime("13:55");
+
+    expect(rowLabels()).toEqual([
+      "Free longest: B3-204, level 2, free for the rest of the day",
+      "B3-205, level 2, free until 15:00",
+    ]);
+    expect(levelSelect().value).toBe("2");
+  });
+
+  it("at a level with nothing free, shows the empty card and when that level next frees", async () => {
+    await openB3({
+      ...B3,
+      rooms: [...B3.rooms, { id: "B3-301", floor: 3 }],
+      busy: [...B3.busy, { room: "B3-301", day: 4, start: "11:30", end: "12:30" }],
+    });
+    expect(screen.queryByText("No rooms free right now")).toBeNull();
+
+    pickLevel("3");
+
+    expect(screen.queryByRole("list", { name: "Free rooms" })).toBeNull();
+    expect(screen.getByText("No rooms free right now")).toBeTruthy();
+    // 12:20 frees B3-205 on level 2; level 3's room frees at 12:30.
+    expect(screen.getByText(/^Next room frees at/).textContent).toBe("Next room frees at 12:30.");
+    expect(laterLabels()).toEqual(["B3-301, level 3, free at 12:30 for the rest of the day"]);
+  });
+
+  it("switching block resets the filter to all levels", async () => {
+    await openB3();
+    pickLevel("2");
+    expect(levelSelect().value).toBe("2");
+
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+    await pickerHeading();
+    fireEvent.click(screen.getByRole("button", { name: "Block B3" }));
+    await screen.findByRole("heading", { name: "Block B3" });
+
+    expect(levelSelect().value).toBe("all");
+    expect(rowLabels()).toHaveLength(3);
+  });
+});
+
 describe("App: freshness", () => {
   it("shows the footer with the block file's age", async () => {
     await openB3();

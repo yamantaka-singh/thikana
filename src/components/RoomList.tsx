@@ -2,6 +2,7 @@ import { AnimatePresence, m, useIsPresent } from "motion/react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { type FreeRoom, type LaterRoom, toHHMM, toMinutes } from "@/lib/freeRooms";
+import { floorName } from "@/lib/levels";
 import { cn } from "@/lib/utils";
 import { CONFIG } from "../config";
 
@@ -66,8 +67,6 @@ export function formatDuration(minutes: number): string {
   if (h === 0) return `${min}m`;
   return min === 0 ? `${h}h` : `${h}h ${min}m`;
 }
-
-const floorName = (floor: number) => (floor === 0 ? "Ground level" : `Level ${floor}`);
 
 const placeLabel = (room: { id: string; floor: number }) =>
   `${room.id}, ${floorName(room.floor).toLowerCase()}`;

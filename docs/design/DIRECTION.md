@@ -82,11 +82,19 @@ The home page (block picker) serves two campuses: the main campus (A, B and D bl
 - **Loading:** the picker skeleton draws the toggle's 54 px frame, so the grid does not shift when the index arrives.
 
 ## Time select
-One native `<select>` sets the time; there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".
+One native `<select>` sets the time (the level select beside it is described below); there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".
 - **Options:** first "Now" (value `now`; the heading above names the live time), then the lecture period starts in `CONFIG.periodStarts` (09:30, 10:20, 11:10, 12:10, 13:00, 13:55, 14:45, 15:35), labelled `HH:MM`. The slots come from `CONFIG`, never typed out in the component. "Now" follows the clock; a slot fixes the time.
 - **Closed control:** the outline-control look: 44 px tall, 160 px wide, 10 px radius, 1 px `--border`, card surface, body text in ink with tabular figures, a 16 px muted chevron 14 px from the right. Hover and press tint to `muted` with `border-strong` (150 ms). Focus uses the global clay ring.
 - **Popup** (progressive enhancement, `@supports (appearance: base-select)` in `src/index.css`): a white card on a hairline, 10 px radius, 4 px inner padding, at most 18 rem tall and scrolling inside, one hairline-soft shadow. Rows are 44 px tall with 6 px radius and tabular figures; hover and keyboard focus tint them `primary-soft`, the focus ring sits inset. The checked row is clay, weight 500, with the checkmark in clay at the row's right end.
 - **Without support** (Safari, Firefox, and phones today): the native picker stays. The phone wheel is the right control there; only the closed control is styled.
+
+## Level select
+A second native `<select>` sits beside the time select, 12 px to its right, so a student can narrow the room list to one floor. Its accessible name is "Level".
+- **Options:** first "All levels" (value `all`), then the floors present in the block file, lowest first, named the way the rows name them ("Ground level", "Level 1" … "Level 6"). The floors come from the file, never typed out.
+- **Look:** the time select's closed control exactly (same class, chevron and popup). Both are 160 px wide with a 12 px gap: 332 px, inside the 335 px column at 375 px. They may shrink on narrower screens rather than wrap.
+- **Effect:** the free list, the Free longest card, Free later, the empty card and its "Next room frees at" time all count only that floor's rooms (the engine runs on the block file narrowed to the floor, in one place). The "N lecture halls" line under the block name stays the block's total. The heading above keeps naming only the time.
+- **Reset:** a new block starts at "All levels". The level survives time changes.
+- **Loading:** the block skeleton draws both selects' boxes side by side.
 
 ## Corner group: Suggestions and the maker avatar
 One `MakerCorner` group, after `<main>` on every screen (picker, loading, block, error): the Suggestions pill and the avatar side by side, 12 px apart, at the bottom right **of the content column**.
