@@ -419,7 +419,7 @@ describe("App: free rooms now", () => {
     await openB3();
 
     const options = timeOptions();
-    expect(options[0]).toEqual(["now", "Now · 11:52"]);
+    expect(options[0]).toEqual(["now", "Now"]);
     const slots = options.slice(1).map(([value]) => value);
     expect(slots[0]).toBe(CONFIG.campusOpen);
     expect(slots.slice(0, 3)).toEqual(["09:30", "09:45", "10:00"]);
@@ -466,7 +466,6 @@ describe("App: free rooms now", () => {
 
     act(() => vi.advanceTimersByTime(30_000));
     expect(screen.getByRole("heading", { name: "Free now · 11:53" })).toBeTruthy();
-    expect(timeOptions()[0]).toEqual(["now", "Now · 11:53"]);
 
     cleanup();
     expect(vi.getTimerCount()).toBe(0);
@@ -518,7 +517,7 @@ describe("App: campus closed", () => {
     expect(screen.getByRole("heading", { name: "Now · 07:30" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /^Free/ })).toBeNull();
     expect(timeSelect().value).toBe("now");
-    expect(timeOptions()[0]).toEqual(["now", "Now · 07:30"]);
+    expect(timeOptions()[0]).toEqual(["now", "Now"]);
     closedCardTitle("Campus is closed");
     expect(screen.getByText("Lecture halls open at 09:30.")).toBeTruthy();
     noRoomsUi();

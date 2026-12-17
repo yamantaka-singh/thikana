@@ -499,7 +499,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
           }}
           className={TIME_SELECT_CLASS}
         >
-          <option value={NOW_VALUE}>{`Now · ${toHHMM(campus.minutes)}`}</option>
+          <option value={NOW_VALUE}>Now</option>
           {TIME_SLOTS.map((slot) => (
             <option key={slot} value={slot}>
               {slot}
