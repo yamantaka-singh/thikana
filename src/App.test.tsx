@@ -1239,8 +1239,8 @@ describe("App: sample-data notice", () => {
     }
   };
 
-  it("ships with the flag on: the notice is the default until the real feed", () => {
-    expect(CONFIG.sampleData).toBe(true);
+  it("ships with the flag off: the user turned the notice off (2026-12-18)", () => {
+    expect(CONFIG.sampleData).toBe(false);
   });
 
   it("shows a status banner above the time heading when sampleData is true", async () => {
