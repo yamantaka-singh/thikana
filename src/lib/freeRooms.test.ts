@@ -156,6 +156,27 @@ describe("freeRooms", () => {
     ]);
   });
 
+  it("caps free-until at campus close when a class starts exactly at close", () => {
+    const file = block(["B3-101"], [thu("B3-101", "18:00", "19:00")]);
+    expect(freeRooms(file, THU, 712)).toEqual([
+      { id: "B3-101", floor: 1, freeUntil: "18:00", restOfDay: true },
+    ]);
+  });
+
+  it("caps free-until at campus close when the next class starts after close", () => {
+    const file = block(["B3-101"], [thu("B3-101", "19:00", "20:00")]);
+    expect(freeRooms(file, THU, 712)).toEqual([
+      { id: "B3-101", floor: 1, freeUntil: "18:00", restOfDay: true },
+    ]);
+  });
+
+  it("still reports a class one minute before close as a real free-until", () => {
+    const file = block(["B3-101"], [thu("B3-101", "17:59", "19:00")]);
+    expect(freeRooms(file, THU, 712)).toEqual([
+      { id: "B3-101", floor: 1, freeUntil: "17:59", restOfDay: false },
+    ]);
+  });
+
   it("applies the 15 minute rule against campus close too", () => {
     const file = block(["B3-101"], []);
     expect(ids(freeRooms(file, THU, 1065))).toEqual(["B3-101"]); // 15 left
@@ -275,7 +296,7 @@ describe("minute-scan oracle", () => {
   // Sample block: back-to-back, a gap, a no-class room, a late class, a tie
   // pair, a room busy until close, and a decoy on another day.
   const sample = block(
-    ["B3-101", "B3-102", "B3-103", "B3-104", "B3-105", "B3-106", "B3-107"],
+    ["B3-101", "B3-102", "B3-103", "B3-104", "B3-105", "B3-106", "B3-107", "B3-108", "B3-109"],
     [
       thu("B3-101", "09:00", "10:00"),
       thu("B3-101", "10:00", "11:00"), // back-to-back
@@ -287,6 +308,8 @@ describe("minute-scan oracle", () => {
       thu("B3-105", "13:00", "14:30"), // same free-until as B3-102 afternoon
       thu("B3-106", "09:00", "18:00"), // busy all day
       thu("B3-107", "10:30", "10:40"), // short class
+      thu("B3-108", "18:00", "19:00"), // starts exactly at close
+      thu("B3-109", "19:00", "20:00"), // starts after close
       { room: "B3-103", day: 2, start: "08:00", end: "18:00" },
     ],
   );
@@ -294,7 +317,7 @@ describe("minute-scan oracle", () => {
   /** Independent reference: one boolean per minute, then scan. */
   function oracleFree(file: BlockFile, day: number, t: number) {
     const close = toMinutes(CONFIG.campusClose);
-    const rows: { id: string; floor: number; freeUntil: number }[] = [];
+    const rows: { id: string; floor: number; freeUntil: number; restOfDay: boolean }[] = [];
     if (t >= close) return rows;
     for (const room of file.rooms) {
       const busyAt = new Array<boolean>(1440).fill(false);
@@ -307,15 +330,18 @@ describe("minute-scan oracle", () => {
         for (let m = s; m < e; m++) busyAt[m] = true;
       }
       if (busyAt[t]) continue;
+      // Free until the first class start after t, but never past campus close.
       let until = close;
-      for (let m = t + 1; m < 1440; m++) {
+      let restOfDay = true;
+      for (let m = t + 1; m < close; m++) {
         if (startsAt[m]) {
           until = m;
+          restOfDay = false;
           break;
         }
       }
       if (until - t < CONFIG.minFreeMinutes) continue;
-      rows.push({ id: room.id, floor: room.floor, freeUntil: until });
+      rows.push({ id: room.id, floor: room.floor, freeUntil: until, restOfDay });
     }
     rows.sort((a, b) => b.freeUntil - a.freeUntil || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return rows;
@@ -335,7 +361,7 @@ describe("minute-scan oracle", () => {
         id: r.id,
         floor: r.floor,
         freeUntil: toHHMM(r.freeUntil),
-        restOfDay: r.freeUntil === CLOSE,
+        restOfDay: r.restOfDay,
       }));
       expect(freeRooms(sample, THU, t), `t=${t}`).toEqual(expected);
     }
@@ -377,6 +403,8 @@ describe("minute-scan oracle", () => {
     expect(freeRooms(sample, THU, 712)).toEqual([
       { id: "B3-103", floor: 3, freeUntil: "18:00", restOfDay: true },
       { id: "B3-107", floor: 7, freeUntil: "18:00", restOfDay: true },
+      { id: "B3-108", floor: 8, freeUntil: "18:00", restOfDay: true },
+      { id: "B3-109", floor: 9, freeUntil: "18:00", restOfDay: true },
       { id: "B3-104", floor: 4, freeUntil: "16:00", restOfDay: false },
       { id: "B3-102", floor: 2, freeUntil: "13:00", restOfDay: false },
       { id: "B3-105", floor: 5, freeUntil: "13:00", restOfDay: false },

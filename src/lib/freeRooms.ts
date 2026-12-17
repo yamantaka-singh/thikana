@@ -76,7 +76,10 @@ function assertTime(t: number): void {
   }
 }
 
-/** Rooms free at minute `t` on `day`, per PRD §6.4. Sorted free-until desc, then id asc. */
+/**
+ * Rooms free at minute `t` on `day`, per PRD §6.4, free-until capped at campus close.
+ * Sorted free-until desc, then id asc. Callers must pass `t` in [0,1440).
+ */
 export function freeRooms(file: BlockFile, day: number, t: number): FreeRoom[] {
   assertDay(day);
   assertTime(t);
@@ -98,8 +101,9 @@ export function freeRooms(file: BlockFile, day: number, t: number): FreeRoom[] {
     if (intervals.some((i) => i.start <= t && t < i.end)) continue;
     let next = Number.POSITIVE_INFINITY;
     for (const i of intervals) if (i.start > t && i.start < next) next = i.start;
-    const restOfDay = next === Number.POSITIVE_INFINITY;
-    const until = restOfDay ? close : next;
+    // A class at or after close does not shorten the room's day.
+    const restOfDay = next >= close;
+    const until = Math.min(next, close);
     if (until - t < CONFIG.minFreeMinutes) continue;
     rows.push({ id: room.id, floor: room.floor, freeUntil: toHHMM(until), restOfDay, until });
   }
