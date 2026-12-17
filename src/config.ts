@@ -6,6 +6,8 @@ export const CONFIG = {
   campusClose: "16:30",
   /** Days the campus is shut all day, numbered like `campusNow` (1 = Mon … 7 = Sun). Source: "also closed on sundays". */
   closedDays: [7] as number[],
+  /** Lecture period start times, `HH:MM`: the time select's options after "Now". Source: user, "the dropdown only needs 9:30, 10:20, 11:10, 12:10, 1:00, 1:55, 2:45, 3:35". */
+  periodStarts: ["09:30", "10:20", "11:10", "12:10", "13:00", "13:55", "14:45", "15:35"],
   /** Exam-week ranges (inclusive ISO dates) until the feed provides them (FR-7). */
   examWeeks: [] as { from: string; to: string }[],
   /** Rooms free for fewer minutes than this are hidden (Q17). */

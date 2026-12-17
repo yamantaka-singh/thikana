@@ -13,7 +13,7 @@ Source Serif 4 Variable (display: block ids and names, the big time). Inter Vari
 | display-lg (screen heading, error heading, best-room id and time) | `text-display-lg` | φ | Serif | 25.89 / 30 px | -0.015em | 500 |
 | display-sm (wordmark, picker ids, room ids, free-until time) | `text-display-sm` | √φ (φ^0.5) | Serif | 20.35 / 24 px | -0.01em | 500 |
 | body (UI, inputs, the time select; never below 16 px) | `text-base`, unsized text | 1 (φ⁰) | Inter | 16 / 26 px | 0 | 400 |
-| small (floor, duration, freshness footer, Suggestions, buttons) | `text-sm` | φ^-0.25 | Inter | 14.19 / 22 px | 0 | 400–500 |
+| small (level, duration, freshness footer, Suggestions, buttons) | `text-sm` | φ^-0.25 | Inter | 14.19 / 22 px | 0 | 400–500 |
 | label (group letters, meta, best-room label in clay caps) | `text-label` | φ^-0.5 | Inter | 12.58 / 16 px | +0.06em | 500, muted |
 
 φ^1.5 (32.93 px) is free for a role that needs it. Use no size outside this table.
@@ -54,9 +54,9 @@ Clay text never sits on a background darker than `muted`.
 Labelled "Free longest", not "Best": Thikana does not know the student's own timetable (no login), so the card promotes the longest free stretch from the chosen time and claims nothing more.
 The first free room (the list is sorted best first) is promoted by type and layout, not decoration.
 - **Card:** the list's first `<li>`, a white `--card` tile with the hairline border and 10 px radius, 104 px tall, 20 px side padding, 16 px above the remaining rows. A 2 px clay rule runs down its left edge, inside the card, full height.
-- **Inside:** a clay label in label caps, "Free longest" in both modes (the "Free now" / "Free at HH:MM" heading above already names the time; a longer label truncated at 375 px). Under it the room id in serif display-lg and the floor in small muted text. On the right, "free until" in small muted text plus the time in serif display-lg, with the duration under it; rest of day shows the campus close time plus "(rest of day)". This is the same structure as the other rows, one step larger.
+- **Inside:** a clay label in label caps, "Free longest" in both modes (the "Free now" / "Free at HH:MM" heading above already names the time; a longer label truncated at 375 px). Under it the room id in serif display-lg and the level in small muted text. On the right, "free until" in small muted text plus the time in serif display-lg, with the duration under it; rest of day shows the campus close time plus "(rest of day)". This is the same structure as the other rows, one step larger.
 - **Rows below** stay as they are, with a hairline above the first one. One free room shows only the card. No "Also free" heading: the card's white surface already separates it.
-- **Accessible name:** "Free longest: B3-205, floor 2, free until 14:00" (or "…, free for the rest of the day"). Other rows keep their plain labels.
+- **Accessible name:** "Free longest: B3-205, level 2, free until 14:00" (or "…, free for the rest of the day"). Other rows keep their plain labels.
 - **Motion:** none of its own. When the best room changes, the old card leaves and the new one enters like any row.
 - **Loading:** the skeleton's first row uses the card's exact class, so loading to loaded never shifts.
 
@@ -65,7 +65,7 @@ Free rooms come first. Below them, muted, sit the rooms that are not free at the
 - **Section:** a muted `h3` in label caps, "Free later" (now and picked time alike), then its own list ("Rooms free later"). It sits 32 px below the free list, or below the empty card when nothing is free. It is hidden when no room frees up later today.
 - **Rows:** the plain rows' geometry, hairlines and motion. The room id is serif display-sm in muted ink, so it never competes with a free room. On the right, "free at" plus the serif time, with "until HH:MM" or "(rest of day)" under it in small muted text.
 - **When it frees:** the first class end where the free list would show the room. Back-to-back classes merge and gaps under 15 minutes are skipped, the same rule as the free list. A room is in at most one of the two lists, and in neither when no such gap is left before close.
-- **Accessible name:** "B3-204, floor 2, free at 12:50 until 15:00" (or "…, free at 12:50 for the rest of the day").
+- **Accessible name:** "B3-204, level 2, free at 12:50 until 15:00" (or "…, free at 12:50 for the rest of the day").
 
 ## Campus closed
 Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the screen never lists rooms as free. One card in the empty card's look (clay dash, serif title, muted body, tabular numerals) replaces the free list, the empty card and "Free later". The time select stays, so the student can pick an open time. The heading stays too, but drops "Free": "Now · HH:MM" while following the clock, "At HH:MM" at a picked time (open hours keep "Free now · HH:MM" and "Free at HH:MM").
@@ -74,7 +74,7 @@ Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the sc
 
 ## Time select
 One native `<select>` sets the time; there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".
-- **Options:** first "Now" (value `now`; the heading above names the live time), then every 15 minutes from `CONFIG.campusOpen` to the last slot before `CONFIG.campusClose` (09:30 … 16:15), labelled `HH:MM`. The slots are built from `CONFIG`, never typed out. "Now" follows the clock; a slot fixes the time.
+- **Options:** first "Now" (value `now`; the heading above names the live time), then the lecture period starts in `CONFIG.periodStarts` (09:30, 10:20, 11:10, 12:10, 13:00, 13:55, 14:45, 15:35), labelled `HH:MM`. The slots come from `CONFIG`, never typed out in the component. "Now" follows the clock; a slot fixes the time.
 - **Closed control:** the outline-control look: 44 px tall, 160 px wide, 10 px radius, 1 px `--border`, card surface, body text in ink with tabular figures, a 16 px muted chevron 14 px from the right. Hover and press tint to `muted` with `border-strong` (150 ms). Focus uses the global clay ring.
 - **Popup** (progressive enhancement, `@supports (appearance: base-select)` in `src/index.css`): a white card on a hairline, 10 px radius, 4 px inner padding, at most 18 rem tall and scrolling inside, one hairline-soft shadow. Rows are 44 px tall with 6 px radius and tabular figures; hover and keyboard focus tint them `primary-soft`, the focus ring sits inset. The checked row is clay, weight 500, with the checkmark in clay at the row's right end.
 - **Without support** (Safari, Firefox, and phones today): the native picker stays. The phone wheel is the right control there; only the closed control is styled.

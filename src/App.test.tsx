@@ -407,51 +407,49 @@ describe("App: free rooms now", () => {
 
     expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
     expect(rowLabels()).toEqual([
-      "Free longest: B3-204, floor 2, free for the rest of the day",
-      "B3-102, floor 1, free until 14:40",
-      "B3-101, floor 1, free until 13:00",
+      "Free longest: B3-204, level 2, free for the rest of the day",
+      "B3-102, level 1, free until 14:40",
+      "B3-101, level 1, free until 13:00",
     ]);
     expect(timeSelect().value).toBe("now");
     expect(screen.queryByRole("button", { name: "Now" })).toBeNull();
   });
 
-  it("offers 'Now' first, then every 15 minutes from CONFIG's open to before close", async () => {
+  it("offers 'Now' first, then the period starts from CONFIG", async () => {
     await openB3();
 
     const options = timeOptions();
     expect(options[0]).toEqual(["now", "Now"]);
     const slots = options.slice(1).map(([value]) => value);
+    expect(slots).toEqual(CONFIG.periodStarts);
+    expect(slots).toEqual(["09:30", "10:20", "11:10", "12:10", "13:00", "13:55", "14:45", "15:35"]);
     expect(slots[0]).toBe(CONFIG.campusOpen);
-    expect(slots.slice(0, 3)).toEqual(["09:30", "09:45", "10:00"]);
-    expect(slots.at(-1)).toBe("16:15");
-    expect(slots).toHaveLength(28); // (16:30 - 09:30) / 15
-    expect(slots).not.toContain(CONFIG.campusClose);
     expect(options.slice(1).every(([value, label]) => value === label)).toBe(true);
   });
 
-  it("picking 14:00 re-lists the rooms for 14:00 under 'Free at 14:00'", async () => {
+  it("picking 13:55 re-lists the rooms for 13:55 under 'Free at 13:55'", async () => {
     await openB3();
 
-    pickTime("14:00");
+    pickTime("13:55");
 
-    expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Free at 13:55" })).toBeTruthy();
     expect(rowLabels()).toEqual([
-      "Free longest: B3-101, floor 1, free for the rest of the day",
-      "B3-204, floor 2, free for the rest of the day",
-      "B3-205, floor 2, free until 15:00",
-      "B3-102, floor 1, free until 14:40",
+      "Free longest: B3-101, level 1, free for the rest of the day",
+      "B3-204, level 2, free for the rest of the day",
+      "B3-205, level 2, free until 15:00",
+      "B3-102, level 1, free until 14:40",
     ]);
-    expect(timeSelect().value).toBe("14:00");
+    expect(timeSelect().value).toBe("13:55");
   });
 
   it("picking 'Now' returns to the current time and follows the clock again", async () => {
     await openB3();
-    pickTime("14:00");
+    pickTime("13:55");
 
     pickTime("now");
 
     expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
-    expect(rowLabels()[0]).toBe("Free longest: B3-204, floor 2, free for the rest of the day");
+    expect(rowLabels()[0]).toBe("Free longest: B3-204, level 2, free for the rest of the day");
     expect(timeSelect().value).toBe("now");
   });
 
@@ -490,12 +488,12 @@ describe("App: no free rooms", () => {
   it("at a picked time with nothing left today, says so", async () => {
     await openB3({
       ...busyAllMorning,
-      busy: [...busyAllMorning.busy, { room: "B3-101", day: 4, start: "16:00", end: "17:00" }],
+      busy: [...busyAllMorning.busy, { room: "B3-101", day: 4, start: "15:30", end: "17:00" }],
     });
 
-    pickTime("16:15");
+    pickTime("15:35");
 
-    expect(screen.getByText("No rooms free at 16:15")).toBeTruthy();
+    expect(screen.getByText("No rooms free at 15:35")).toBeTruthy();
     expect(screen.getByText("Nothing frees up again today.")).toBeTruthy();
   });
 });
@@ -533,9 +531,9 @@ describe("App: campus closed", () => {
     expect(timeSelect().value).toBe("09:30");
     expect(screen.queryByText("Campus is closed")).toBeNull();
     expect(rowLabels()).toEqual([
-      "Free longest: B3-204, floor 2, free for the rest of the day",
-      "B3-205, floor 2, free until 11:30",
-      "B3-102, floor 1, free until 10:00",
+      "Free longest: B3-204, level 2, free for the rest of the day",
+      "B3-205, level 2, free until 11:30",
+      "B3-102, level 1, free until 10:00",
     ]);
   });
 
@@ -556,8 +554,8 @@ describe("App: campus closed", () => {
     pickTime("09:30");
     expect(heading("Free at 09:30")).toBeTruthy();
 
-    pickTime("16:15");
-    expect(heading("Free at 16:15")).toBeTruthy();
+    pickTime("15:35");
+    expect(heading("Free at 15:35")).toBeTruthy();
   });
 
   it("after close (17:00 IST): says closed at 16:30, back at 09:30, no button", async () => {
@@ -594,11 +592,11 @@ describe("App: campus closed", () => {
     vi.setSystemTime(new Date("2026-12-20T06:22:00Z"));
     await openB3();
 
-    pickTime("10:00");
+    pickTime("10:20");
 
-    expect(screen.getByRole("heading", { name: "At 10:00" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "At 10:20" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /^Free/ })).toBeNull();
-    closedCardTitle("Campus closed at 10:00");
+    closedCardTitle("Campus closed at 10:20");
     expect(screen.getByText("Closed on Sundays. Back Monday at 09:30.")).toBeTruthy();
     noRoomsUi();
 
@@ -640,17 +638,14 @@ describe("App: rooms free later", () => {
     await openB3();
 
     expect(screen.getByText("Free later")).toBeTruthy();
-    expect(laterLabels()).toEqual(["B3-205, floor 2, free at 12:20 until 15:00"]);
+    expect(laterLabels()).toEqual(["B3-205, level 2, free at 12:20 until 15:00"]);
 
-    pickTime("15:15");
+    pickTime("14:45");
 
     expect(screen.getByText("Free later")).toBeTruthy();
-    expect(laterLabels()).toEqual([
-      "B3-102, floor 1, free at 15:30 for the rest of the day",
-      "B3-205, floor 2, free at 15:50 for the rest of the day",
-    ]);
+    expect(laterLabels()).toEqual(["B3-102, level 1, free at 15:30 for the rest of the day"]);
 
-    pickTime("14:00");
+    pickTime("13:55");
 
     expect(screen.queryByRole("list", { name: "Rooms free later" })).toBeNull();
   });
@@ -664,8 +659,8 @@ describe("App: rooms free later", () => {
 
     expect(rowLabels().some((label) => label?.includes("B3-101"))).toBe(false);
     expect(laterLabels()).toEqual([
-      "B3-205, floor 2, free at 12:20 until 15:00",
-      "B3-101, floor 1, free at 13:50 for the rest of the day", // 12:50-13:00 is too short
+      "B3-205, level 2, free at 12:20 until 15:00",
+      "B3-101, level 1, free at 13:50 for the rest of the day", // 12:50-13:00 is too short
     ]);
   });
 
@@ -676,7 +671,7 @@ describe("App: rooms free later", () => {
       busy: [...B3.busy, { room: "B3-101", day: 4, start: "11:00", end: "17:00" }],
     });
 
-    expect(laterLabels()).toEqual(["B3-205, floor 2, free at 12:20 until 15:00"]);
+    expect(laterLabels()).toEqual(["B3-205, level 2, free at 12:20 until 15:00"]);
     expect(screen.queryByText(/not free again/)).toBeNull();
     expect(screen.queryByText("B3-101")).toBeNull();
   });
@@ -702,7 +697,7 @@ describe("App: rooms free later", () => {
     });
 
     expect(screen.getByText("No rooms free right now")).toBeTruthy();
-    expect(laterLabels()).toEqual(["B3-101, floor 1, free at 12:30 for the rest of the day"]);
+    expect(laterLabels()).toEqual(["B3-101, level 1, free at 12:30 for the rest of the day"]);
   });
 });
 
@@ -796,9 +791,9 @@ describe("App: motion fallbacks", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Block B3" });
     expect(rowLabels()).toEqual([
-      "Free longest: B3-204, floor 2, free for the rest of the day",
-      "B3-102, floor 1, free until 14:40",
-      "B3-101, floor 1, free until 13:00",
+      "Free longest: B3-204, level 2, free for the rest of the day",
+      "B3-102, level 1, free until 14:40",
+      "B3-101, level 1, free until 13:00",
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: /change block/i }));
@@ -807,9 +802,9 @@ describe("App: motion fallbacks", () => {
 
     await screen.findByRole("heading", { name: "Block D1" });
     expect(rowLabels()).toEqual([
-      "Free longest: D1-100, floor 1, free for the rest of the day",
-      "D1-101, floor 1, free for the rest of the day",
-      "D1-102, floor 1, free for the rest of the day",
+      "Free longest: D1-100, level 1, free for the rest of the day",
+      "D1-101, level 1, free for the rest of the day",
+      "D1-102, level 1, free for the rest of the day",
     ]);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("D1");
   });

@@ -32,17 +32,6 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const REFRESH_MS = 30_000;
 /** The time select's value for "now" mode; every other option is a slot's `HH:MM`. */
 const NOW_VALUE = "now";
-/** Minutes between the time select's slots. */
-const SLOT_MINUTES = 15;
-/** Every slot from opening to the last one before close (09:30 … 16:15), from CONFIG. */
-const TIME_SLOTS: readonly string[] = Array.from(
-  {
-    length: Math.ceil(
-      (toMinutes(CONFIG.campusClose) - toMinutes(CONFIG.campusOpen)) / SLOT_MINUTES,
-    ),
-  },
-  (_, i) => toHHMM(toMinutes(CONFIG.campusOpen) + i * SLOT_MINUTES),
-);
 
 // Our own API is trusted (ADR 0001), so the shape checks below are cheap structural
 // checks, not a schema library in the bundle.
@@ -500,7 +489,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
           className={TIME_SELECT_CLASS}
         >
           <option value={NOW_VALUE}>Now</option>
-          {TIME_SLOTS.map((slot) => (
+          {CONFIG.periodStarts.map((slot) => (
             <option key={slot} value={slot}>
               {slot}
             </option>

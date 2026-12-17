@@ -60,9 +60,9 @@ describe("RoomList", () => {
     );
 
     expect(rowLabels()).toEqual([
-      "Free longest: B3-204, floor 2, free for the rest of the day",
-      "B3-102, floor 1, free until 14:40",
-      "B3-101, floor 1, free until 13:00",
+      "Free longest: B3-204, level 2, free for the rest of the day",
+      "B3-102, level 1, free until 14:40",
+      "B3-101, level 1, free until 13:00",
     ]);
     const [card] = rows();
     expect(within(card as HTMLElement).getByText("Free longest").className).toContain(
@@ -76,10 +76,10 @@ describe("RoomList", () => {
     );
 
     expect(rowLabels()).toEqual([
-      "Free longest: B3-101, floor 1, free for the rest of the day",
-      "B3-204, floor 2, free for the rest of the day",
-      "B3-205, floor 2, free until 15:00",
-      "B3-102, floor 1, free until 14:40",
+      "Free longest: B3-101, level 1, free for the rest of the day",
+      "B3-204, level 2, free for the rest of the day",
+      "B3-205, level 2, free until 15:00",
+      "B3-102, level 1, free until 14:40",
     ]);
     expect(within(rows()[0] as HTMLElement).getByText("Free longest")).toBeTruthy();
   });
@@ -96,7 +96,7 @@ describe("RoomList", () => {
 
     const [card, row] = rows();
     expect(card?.textContent).toContain("B3-204");
-    expect(card?.textContent).toContain("Floor 2");
+    expect(card?.textContent).toContain("Level 2");
     expect(card?.textContent).toContain(`free until ${CONFIG.campusClose}`);
     expect(card?.textContent).toContain("(rest of day)");
     const close = within(card as HTMLElement).getByText(CONFIG.campusClose);
@@ -134,9 +134,9 @@ describe("RoomList", () => {
     const rooms: FreeRoom[] = [{ id: "A1-001", floor: 0, freeUntil: "13:00", restOfDay: false }];
     render(<RoomList rooms={rooms} at={toMinutes("12:00")} picked={false} nextFree={null} />);
 
-    expect(rowLabels()).toEqual(["Free longest: A1-001, ground floor, free until 13:00"]);
+    expect(rowLabels()).toEqual(["Free longest: A1-001, ground level, free until 13:00"]);
     expect(rows()[0]?.hasAttribute("data-best")).toBe(true);
-    expect(screen.getByText("Ground floor")).toBeTruthy();
+    expect(screen.getByText("Ground level")).toBeTruthy();
     expect(rows()[0]?.textContent).toContain("(1h)");
   });
 
@@ -168,10 +168,10 @@ describe("RoomList", () => {
     );
 
     expect(rowLabels()).toEqual([
-      "Free longest: B3-101, floor 1, free for the rest of the day",
-      "B3-204, floor 2, free for the rest of the day",
-      "B3-205, floor 2, free until 15:00",
-      "B3-102, floor 1, free until 14:40",
+      "Free longest: B3-101, level 1, free for the rest of the day",
+      "B3-204, level 2, free for the rest of the day",
+      "B3-205, level 2, free until 15:00",
+      "B3-102, level 1, free until 14:40",
     ]);
     const newCard = rows()[0];
     expect(newCard).not.toBe(oldCard);
@@ -258,7 +258,7 @@ describe("RoomList: rooms free later", () => {
       />,
     );
 
-    expect(laterLabels()).toEqual(["B3-205, floor 2, free at 12:20 until 15:00"]);
+    expect(laterLabels()).toEqual(["B3-205, level 2, free at 12:20 until 15:00"]);
     const label = screen.getByRole("heading", { name: "Free later" });
     expect(label.tagName).toBe("H3");
     expect(label.className).toContain("text-label");
@@ -315,8 +315,8 @@ describe("RoomList: rooms free later", () => {
 
     expect(screen.getByRole("heading", { name: "Free later" })).toBeTruthy();
     expect(laterLabels()).toEqual([
-      "B3-102, floor 1, free at 15:30 for the rest of the day",
-      "B3-205, floor 2, free at 15:50 for the rest of the day",
+      "B3-102, level 1, free at 15:30 for the rest of the day",
+      "B3-205, level 2, free at 15:50 for the rest of the day",
     ]);
     expect(laterRows()[0]?.textContent).toContain("free at 15:30");
     expect(laterRows()[0]?.textContent).toContain("(rest of day)");
@@ -339,14 +339,14 @@ describe("RoomList: rooms free later", () => {
       />,
     );
 
-    expect(rowLabels()).not.toContain("B3-101, floor 1, free until 12:00");
+    expect(rowLabels()).not.toContain("B3-101, level 1, free until 12:00");
     expect(laterLabels()).toEqual([
-      "B3-205, floor 2, free at 12:20 until 15:00",
-      "B3-101, floor 1, free at 13:50 for the rest of the day", // 12:50-13:00 is too short
+      "B3-205, level 2, free at 12:20 until 15:00",
+      "B3-101, level 1, free at 13:50 for the rest of the day", // 12:50-13:00 is too short
     ]);
   });
 
-  it("a ground-floor room reads 'ground floor' in its accessible name", () => {
+  it("a ground-floor room reads 'ground level' in its accessible name", () => {
     const later: LaterRoom[] = [
       { id: "A1-001", floor: 0, freeAt: "15:00", freeUntil: "16:00", restOfDay: false },
     ];
@@ -354,7 +354,7 @@ describe("RoomList: rooms free later", () => {
       <RoomList rooms={[]} later={later} at={toMinutes("14:00")} picked={false} nextFree={null} />,
     );
 
-    expect(laterLabels()).toEqual(["A1-001, ground floor, free at 15:00 until 16:00"]);
+    expect(laterLabels()).toEqual(["A1-001, ground level, free at 15:00 until 16:00"]);
   });
 
   it("empty state: the 'no rooms' card, then the later list below it", () => {
@@ -367,7 +367,7 @@ describe("RoomList: rooms free later", () => {
     const card = screen.getByText("No rooms free right now");
     const list = screen.getByRole("list", { name: "Rooms free later" });
     expect(card.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(laterLabels()).toEqual(["B3-101, floor 1, free at 12:30 for the rest of the day"]);
+    expect(laterLabels()).toEqual(["B3-101, level 1, free at 12:30 for the rest of the day"]);
   });
 
   it("hides the section when no room frees later, even if rooms are busy", () => {

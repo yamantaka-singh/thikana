@@ -67,7 +67,7 @@ export function formatDuration(minutes: number): string {
   return min === 0 ? `${h}h` : `${h}h ${min}m`;
 }
 
-const floorName = (floor: number) => (floor === 0 ? "Ground floor" : `Floor ${floor}`);
+const floorName = (floor: number) => (floor === 0 ? "Ground level" : `Level ${floor}`);
 
 const placeLabel = (room: { id: string; floor: number }) =>
   `${room.id}, ${floorName(room.floor).toLowerCase()}`;
