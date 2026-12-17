@@ -290,7 +290,7 @@ describe("freeRooms", () => {
     ]);
     // ...and being busy until 18:00 does not make the room free at 16:30.
     expect(freeRooms(across, THU, CLOSE)).toEqual([]);
-    expect(laterRooms(across, THU, toMinutes("16:05"))[0]?.freeAt).toBeNull();
+    expect(laterRooms(across, THU, toMinutes("16:05"))).toEqual([]);
   });
 
   it("sorts by free-until descending, then room id ascending", () => {
@@ -600,18 +600,16 @@ describe("laterRooms", () => {
     });
   });
 
-  it("is not free again today when the last class ends at 16:20", () => {
+  it("does not list a room that is not free again today: its last class ends at 16:20", () => {
     const file = block(["B3-101"], [thu("B3-101", "14:00", "16:20")]);
-    expect(laterRooms(file, THU, at("15:00"))).toEqual([
-      { id: "B3-101", floor: 1, freeAt: null, freeUntil: null, restOfDay: false },
-    ]);
+    expect(laterRooms(file, THU, at("15:00"))).toEqual([]);
   });
 
-  it("is not free again today when a class ends at or after close", () => {
+  it("does not list a room whose class ends at or after close", () => {
     const atClose = block(["B3-101"], [thu("B3-101", "15:00", "16:30")]);
-    expect(laterRooms(atClose, THU, at("16:00"))[0]?.freeAt).toBeNull();
+    expect(laterRooms(atClose, THU, at("16:00"))).toEqual([]);
     const pastClose = block(["B3-101"], [thu("B3-101", "16:00", "18:00")]);
-    expect(laterRooms(pastClose, THU, at("16:10"))[0]?.freeAt).toBeNull();
+    expect(laterRooms(pastClose, THU, at("16:10"))).toEqual([]);
   });
 
   it("still finds a 15 minute gap right before close", () => {
@@ -690,11 +688,10 @@ describe("laterRooms", () => {
     ]);
   });
 
-  it("lists a room whose last free minutes before close are too few", () => {
+  it("does not list a room whose last free minutes before close are too few", () => {
     const file = block(["B3-101"], []);
-    expect(laterRooms(file, THU, at("16:20"))).toEqual([
-      { id: "B3-101", floor: 1, freeAt: null, freeUntil: null, restOfDay: false },
-    ]);
+    expect(freeRooms(file, THU, at("16:20"))).toEqual([]);
+    expect(laterRooms(file, THU, at("16:20"))).toEqual([]);
   });
 
   it("never lists a room that freeRooms lists", () => {
@@ -710,23 +707,21 @@ describe("laterRooms", () => {
     expect(laterRooms(block(["B3-101"], []), THU, at("10:00"))).toEqual([]);
   });
 
-  it("sorts by free-at ascending, not-free-again rooms last, then id ascending", () => {
+  it("sorts by free-at ascending, then id ascending, and leaves out rooms not free again", () => {
     const file = block(
       ["B3-105", "B3-104", "B3-103", "B3-102", "B3-101"],
       [
-        thu("B3-101", "09:00", "17:50"), // null
+        thu("B3-101", "09:00", "17:50"), // not free again today: left out
         thu("B3-102", "09:00", "11:00"),
         thu("B3-103", "09:00", "10:00"),
         thu("B3-104", "09:00", "11:00"),
-        thu("B3-105", "09:00", "18:00"), // null
+        thu("B3-105", "09:00", "18:00"), // not free again today: left out
       ],
     );
     expect(laterRooms(file, THU, at("09:30")).map((r) => [r.id, r.freeAt])).toEqual([
       ["B3-103", "10:00"],
       ["B3-102", "11:00"],
       ["B3-104", "11:00"],
-      ["B3-101", null],
-      ["B3-105", null],
     ]);
   });
 
@@ -805,51 +800,37 @@ describe("laterRooms minute-scan oracle", () => {
     return until - m >= CONFIG.minFreeMinutes ? until : null;
   }
 
-  it("matches a minute scan for every unlisted room at every minute, and agrees with freeRooms", () => {
+  it("matches a minute scan for every room that frees later, and agrees with freeRooms", () => {
     const flags = minuteFlags(sample, THU);
     let withGap = 0;
-    let restOfDayBusy = 0;
+    let neverFree = 0;
     let shortNow = 0;
     for (let t = 0; t < 1440; t++) {
-      const expected: { id: string; freeAt: number | null; until: number | null }[] = [];
+      const expected: { id: string; freeAt: number; until: number }[] = [];
       if (t >= OPEN && t < CLOSE) {
         for (const room of sample.rooms) {
           const f = flags.get(room.id);
           if (!f || oracleUntil(f, t) !== null) continue;
-          let freeAt: number | null = null;
-          let until: number | null = null;
-          for (let m = t; m < CLOSE && freeAt === null; m++) {
-            until = oracleUntil(f, m);
-            if (until !== null) freeAt = m;
+          let gap: { freeAt: number; until: number } | null = null;
+          for (let m = t; m < CLOSE && gap === null; m++) {
+            const until = oracleUntil(f, m);
+            if (until !== null) gap = { freeAt: m, until };
           }
-          expected.push({ id: room.id, freeAt, until });
+          if (gap === null) neverFree++;
+          else expected.push({ id: room.id, ...gap });
         }
       }
-      expected.sort(
-        (a, b) =>
-          (a.freeAt ?? 1440) - (b.freeAt ?? 1440) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-      );
+      expected.sort((a, b) => a.freeAt - b.freeAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
       const actual = laterRooms(sample, THU, t);
       for (const r of actual) if (!flags.get(r.id)?.busy[t]) shortNow++;
       expect(
         actual.map((r) => [r.id, r.freeAt, r.freeUntil]),
         `t=${t}`,
-      ).toEqual(
-        expected.map((e) => [
-          e.id,
-          e.freeAt === null ? null : toHHMM(e.freeAt),
-          e.until === null ? null : toHHMM(e.until),
-        ]),
-      );
+      ).toEqual(expected.map((e) => [e.id, toHHMM(e.freeAt), toHHMM(e.until)]));
 
       // One definition of "free": at freeAt, freeRooms lists the room with the same until.
       for (const r of actual) {
-        if (r.freeAt === null) {
-          restOfDayBusy++;
-          expect(r.restOfDay, `${r.id} t=${t}`).toBe(false);
-          continue;
-        }
         withGap++;
         const listed = freeRooms(sample, THU, toMinutes(r.freeAt)).find((x) => x.id === r.id);
         expect(listed, `${r.id} listed at ${r.freeAt} (t=${t})`).toEqual({
@@ -860,23 +841,32 @@ describe("laterRooms minute-scan oracle", () => {
         });
       }
     }
-    // Guard against a vacuous scan: both kinds of busy row must occur often.
+    // Guard against a vacuous scan: rooms with a gap, rooms free now for under 15 minutes
+    // and rooms that never free again must all occur often.
     expect(withGap).toBeGreaterThan(500);
     expect(shortNow).toBeGreaterThan(50);
-    expect(restOfDayBusy).toBeGreaterThan(500);
+    expect(neverFree).toBeGreaterThan(500);
   });
 
-  it("splits the rooms: freeRooms and laterRooms are disjoint and cover every room before close", () => {
+  it("never lists a room twice or one freeRooms lists, and leaves out only rooms with no gap left", () => {
+    const flags = minuteFlags(sample, THU);
     const all = ids(sample.rooms).sort();
+    let leftOut = 0;
     for (let t = OPEN; t < CLOSE; t++) {
       const free = ids(freeRooms(sample, THU, t));
       const later = ids(laterRooms(sample, THU, t));
-      expect(
-        free.filter((id) => later.includes(id)),
-        `overlap at t=${t}`,
-      ).toEqual([]);
-      expect([...free, ...later].sort(), `cover at t=${t}`).toEqual(all);
+      expect(new Set([...free, ...later]).size, `duplicate at t=${t}`).toBe(
+        free.length + later.length,
+      );
+      for (const id of all.filter((room) => !free.includes(room) && !later.includes(room))) {
+        leftOut++;
+        const f = flags.get(id);
+        for (let m = t; m < CLOSE; m++) {
+          expect(f && oracleUntil(f, m), `${id} would be free at ${toHHMM(m)} (t=${t})`).toBeNull();
+        }
+      }
     }
+    expect(leftOut).toBeGreaterThan(500);
   });
 
   it("lists nothing outside campus hours and on Sunday, whatever the classes", () => {
@@ -894,7 +884,6 @@ describe("laterRooms minute-scan oracle", () => {
       { id: "B3-102", floor: 2, freeAt: "11:50", freeUntil: "14:40", restOfDay: false },
       { id: "B3-205", floor: 4, freeAt: "12:20", freeUntil: "15:00", restOfDay: false },
       { id: "B3-301", floor: 5, freeAt: "13:00", freeUntil: "16:30", restOfDay: true },
-      { id: "B3-302", floor: 6, freeAt: null, freeUntil: null, restOfDay: false },
     ]);
   });
 });

@@ -428,6 +428,12 @@ function useNow(intervalMs: number): Date {
 
 type BlockScreenProps = { name: string; file: BlockFile; examWeeks: ExamWeeks };
 
+/** "Free" only while the campus is open: when it is closed, no room is free at that time. */
+function timeHeading(open: boolean, picked: boolean, time: string): string {
+  if (picked) return open ? `Free at ${time}` : `At ${time}`;
+  return open ? `Free now · ${time}` : `Now · ${time}`;
+}
+
 /** The everyday screen: which rooms in this block are free now, or at a picked time. */
 function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
   const now = useNow(REFRESH_MS);
@@ -439,14 +445,15 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
   const campus = campusNow(now);
   const at = picked ?? campus.minutes;
   const time = toHHMM(at);
+  const open = isCampusOpen(campus.day, at);
   const rooms = freeRooms(file, campus.day, at);
   const nextFree = rooms.length === 0 ? nextFreeAt(file, campus.day, at) : null;
   const later = laterRooms(file, campus.day, at);
   const count = file.rooms.length;
 
-  const resetToNow = () => {
-    setPicked(null);
-    // The Now button hides itself, so hand focus to the control it belongs with.
+  /** `null` follows the clock again. The Now and See buttons go away, so focus moves to the time input. */
+  const showTime = (minutes: number | null) => {
+    setPicked(minutes);
     timeInput.current?.focus();
   };
 
@@ -464,9 +471,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
       <FreshnessBanners updatedAt={file.updatedAt} examWeeks={examWeeks} now={now} />
 
       <div className="flex flex-col gap-4">
-        <h3 className="font-serif text-display-sm">
-          {picked === null ? `Free now · ${time}` : `Free at ${time}`}
-        </h3>
+        <h3 className="font-serif text-display-sm">{timeHeading(open, picked !== null, time)}</h3>
         <div className="flex items-center gap-2">
           <input
             ref={timeInput}
@@ -483,7 +488,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
           {/* Always laid out so it never shifts the row; hidden from everyone in now mode. */}
           <Button
             variant="outline"
-            onClick={resetToNow}
+            onClick={() => showTime(null)}
             aria-hidden={picked === null || undefined}
             tabIndex={picked === null ? -1 : undefined}
             className={cn(picked === null && "invisible")}
@@ -493,7 +498,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
         </div>
       </div>
 
-      {isCampusOpen(campus.day, at) ? (
+      {open ? (
         <RoomList
           rooms={rooms}
           later={later}
@@ -506,7 +511,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
           day={campus.day}
           at={at}
           picked={picked !== null}
-          onSeeOpen={() => setPicked(toMinutes(CONFIG.campusOpen))}
+          onSeeOpen={() => showTime(toMinutes(CONFIG.campusOpen))}
         />
       )}
 

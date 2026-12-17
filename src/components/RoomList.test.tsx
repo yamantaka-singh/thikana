@@ -346,18 +346,15 @@ describe("RoomList: rooms free later", () => {
     ]);
   });
 
-  it("a room with no gap left today is not free again today", () => {
+  it("a ground-floor room reads 'ground floor' in its accessible name", () => {
     const later: LaterRoom[] = [
-      { id: "A1-001", floor: 0, freeAt: null, freeUntil: null, restOfDay: false },
+      { id: "A1-001", floor: 0, freeAt: "15:00", freeUntil: "16:00", restOfDay: false },
     ];
     render(
-      <RoomList rooms={[]} later={later} at={toMinutes("17:00")} picked={false} nextFree={null} />,
+      <RoomList rooms={[]} later={later} at={toMinutes("14:00")} picked={false} nextFree={null} />,
     );
 
-    expect(laterLabels()).toEqual(["A1-001, ground floor, not free again today"]);
-    expect(laterRows()[0]?.textContent).toContain("not free again today");
-    expect(laterRows()[0]?.textContent).not.toMatch(/busy/i);
-    expect(laterRows()[0]?.querySelector("time")).toBeNull();
+    expect(laterLabels()).toEqual(["A1-001, ground floor, free at 15:00 until 16:00"]);
   });
 
   it("empty state: the 'no rooms' card, then the later list below it", () => {
@@ -373,12 +370,19 @@ describe("RoomList: rooms free later", () => {
     expect(laterLabels()).toEqual(["B3-101, floor 1, free at 12:30 for the rest of the day"]);
   });
 
-  it("hides the section when every room is listed as free", () => {
-    const at = toMinutes("14:00");
+  it("hides the section when no room frees later, even if rooms are busy", () => {
+    // At 16:00 B3-101 is busy until close and the others are free: no room frees later.
+    const file: BlockFile = {
+      ...B3,
+      busy: [...B3.busy, { room: "B3-101", day: 4, start: "15:00", end: "16:30" }],
+    };
+    const at = toMinutes("16:00");
+    const later = laterRooms(file, THURSDAY, at);
+    expect(later).toEqual([]);
     render(
       <RoomList
-        rooms={freeRooms(B3, THURSDAY, at)}
-        later={laterRooms(B3, THURSDAY, at)}
+        rooms={freeRooms(file, THURSDAY, at)}
+        later={later}
         at={at}
         picked
         nextFree={null}

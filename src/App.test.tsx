@@ -501,7 +501,8 @@ describe("App: campus closed", () => {
     vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
     await openB3();
 
-    expect(screen.getByRole("heading", { name: "Free now · 07:30" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Now · 07:30" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /^Free/ })).toBeNull();
     expect(timeInput().value).toBe("07:30");
     closedCardTitle("Campus is closed");
     expect(screen.getByText("Lecture halls open at 09:30.")).toBeTruthy();
@@ -525,11 +526,35 @@ describe("App: campus closed", () => {
     expect(screen.getByRole("button", { name: "Now" })).toBeTruthy();
   });
 
+  it("'See 09:30' puts focus on the time input, like Now does", async () => {
+    vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
+    await openB3();
+    expect(document.activeElement).toBe(document.body);
+
+    fireEvent.click(screen.getByRole("button", { name: "See 09:30" }));
+
+    expect(document.activeElement).toBe(timeInput());
+  });
+
+  it("the heading says 'Free' only while the campus is open: 09:29 and 16:30 are closed", async () => {
+    await openB3();
+    const heading = (name: string) => screen.getByRole("heading", { name });
+
+    fireEvent.change(timeInput(), { target: { value: "09:29" } });
+    expect(heading("At 09:29")).toBeTruthy();
+
+    fireEvent.change(timeInput(), { target: { value: "09:30" } });
+    expect(heading("Free at 09:30")).toBeTruthy();
+
+    fireEvent.change(timeInput(), { target: { value: "16:30" } });
+    expect(heading("At 16:30")).toBeTruthy();
+  });
+
   it("after close (17:00 IST): says closed at 16:30, back at 09:30, no button", async () => {
     vi.setSystemTime(new Date("2026-12-17T11:30:00Z"));
     await openB3();
 
-    expect(screen.getByRole("heading", { name: "Free now · 17:00" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Now · 17:00" })).toBeTruthy();
     closedCardTitle("Campus is closed");
     expect(screen.getByText("Lecture halls closed at 16:30. Back at 09:30.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
@@ -540,7 +565,7 @@ describe("App: campus closed", () => {
     vi.setSystemTime(new Date("2026-12-20T06:22:00Z"));
     await openB3();
 
-    expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Now · 11:52" })).toBeTruthy();
     closedCardTitle("Campus is closed");
     expect(screen.getByText("Closed on Sundays. Back Monday at 09:30.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
@@ -560,7 +585,8 @@ describe("App: campus closed", () => {
 
     fireEvent.change(timeInput(), { target: { value: "08:00" } });
 
-    expect(screen.getByRole("heading", { name: "Free at 08:00" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "At 08:00" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: /^Free/ })).toBeNull();
     closedCardTitle("Campus closed at 08:00");
     expect(screen.getByRole("button", { name: "See 09:30" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Now" })).toBeTruthy();
@@ -568,14 +594,17 @@ describe("App: campus closed", () => {
 
     fireEvent.change(timeInput(), { target: { value: "16:30" } });
 
+    expect(screen.getByRole("heading", { name: "At 16:30" })).toBeTruthy();
     closedCardTitle("Campus closed at 16:30");
     expect(screen.getByText("Lecture halls closed at 16:30. Back at 09:30.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
 
     fireEvent.change(timeInput(), { target: { value: "16:29" } });
+    expect(screen.getByRole("heading", { name: "Free at 16:29" })).toBeTruthy();
     expect(screen.queryByText(/^Campus closed/)).toBeNull();
 
     fireEvent.change(timeInput(), { target: { value: "14:00" } });
+    expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
     expect(screen.queryByText(/^Campus closed/)).toBeNull();
     expect(rowLabels()[0]).toBe("Free longest: B3-101, floor 1, free for the rest of the day");
   });
@@ -638,6 +667,31 @@ describe("App: rooms free later", () => {
       "B3-205, floor 2, free at 12:20 until 15:00",
       "B3-101, floor 1, free at 13:50 for the rest of the day", // 12:50-13:00 is too short
     ]);
+  });
+
+  it("leaves out a room that is not free again today", async () => {
+    // B3-101 is busy from 11:00 to past close, so it never frees up again.
+    await openB3({
+      ...B3,
+      busy: [...B3.busy, { room: "B3-101", day: 4, start: "11:00", end: "17:00" }],
+    });
+
+    expect(laterLabels()).toEqual(["B3-205, floor 2, free at 12:20 until 15:00"]);
+    expect(screen.queryByText(/not free again/)).toBeNull();
+    expect(screen.queryByText("B3-101")).toBeNull();
+  });
+
+  it("hides 'Free later' when no room frees later", async () => {
+    await openB3({
+      ...B3,
+      rooms: [{ id: "B3-101", floor: 1 }],
+      busy: [{ room: "B3-101", day: 4, start: "11:00", end: "17:00" }],
+    });
+
+    expect(screen.getByText("No rooms free right now")).toBeTruthy();
+    expect(screen.getByText("Nothing frees up again today.")).toBeTruthy();
+    expect(screen.queryByText("Free later")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Rooms free later" })).toBeNull();
   });
 
   it("shows the later list under the empty card when nothing is free", async () => {

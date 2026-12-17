@@ -60,14 +60,14 @@ The first free room (the list is sorted best first) is promoted by type and layo
 - **Loading:** the skeleton's first row uses the card's exact class, so loading to loaded never shifts.
 
 ## Rooms free later
-Free rooms come first. Every other room sits below them, muted, so a student can plan the next gap and no room ever vanishes. That covers rooms busy now and rooms free for under 15 minutes.
-- **Section:** a muted `h3` in label caps, "Free later" (now and picked time alike), then its own list ("Rooms free later"). It sits 32 px below the free list, or below the empty card when nothing is free. It is hidden when every room is listed as free.
-- **Rows:** the plain rows' geometry, hairlines and motion. The room id is serif display-sm in muted ink, so it never competes with a free room. On the right, "free at" plus the serif time, with "until HH:MM" or "(rest of day)" under it in small muted text. A room with no gap of at least 15 minutes before close reads "not free again today".
-- **When it frees:** the first class end where the free list would show the room. Back-to-back classes merge and gaps under 15 minutes are skipped, the same rule as the free list. Before close, the two lists together hold every room exactly once.
-- **Accessible name:** "B3-204, floor 2, free at 12:50 until 15:00" (or "…, free at 12:50 for the rest of the day", "…, not free again today").
+Free rooms come first. Below them, muted, sit the rooms that are not free at the shown time but free up later today, so a student can plan the next gap. That covers rooms busy now and rooms free for under 15 minutes. A room that is not free again today is not listed: there is nothing to plan with.
+- **Section:** a muted `h3` in label caps, "Free later" (now and picked time alike), then its own list ("Rooms free later"). It sits 32 px below the free list, or below the empty card when nothing is free. It is hidden when no room frees up later today.
+- **Rows:** the plain rows' geometry, hairlines and motion. The room id is serif display-sm in muted ink, so it never competes with a free room. On the right, "free at" plus the serif time, with "until HH:MM" or "(rest of day)" under it in small muted text.
+- **When it frees:** the first class end where the free list would show the room. Back-to-back classes merge and gaps under 15 minutes are skipped, the same rule as the free list. A room is in at most one of the two lists, and in neither when no such gap is left before close.
+- **Accessible name:** "B3-204, floor 2, free at 12:50 until 15:00" (or "…, free at 12:50 for the rest of the day").
 
 ## Campus closed
-Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the screen never lists rooms as free. One card in the empty card's look (clay dash, serif title, muted body, tabular numerals) replaces the free list, the empty card and "Free later". The heading, time input and Now button stay, so the student can pick an open time.
+Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the screen never lists rooms as free. One card in the empty card's look (clay dash, serif title, muted body, tabular numerals) replaces the free list, the empty card and "Free later". The time input and Now button stay, so the student can pick an open time. The heading stays too, but drops "Free": "Now · HH:MM" while following the clock, "At HH:MM" at a picked time (open hours keep "Free now · HH:MM" and "Free at HH:MM").
 - **Title:** "Campus is closed" while following the clock, "Campus closed at HH:MM" at a picked time.
 - **Body:** before opening, "Lecture halls open at 09:30." plus an outline "See 09:30" button that picks the opening time. After close, "Lecture halls closed at 16:30. Back at 09:30." (or "Back Monday at 09:30." when tomorrow is closed). On Sunday, "Closed on Sundays. Back Monday at 09:30." No button after close or on Sunday: there is nothing to plan.
 

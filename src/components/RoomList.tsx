@@ -55,7 +55,7 @@ type RoomListProps = {
   picked: boolean;
   /** From `nextFreeAt`, only read when `rooms` is empty. */
   nextFree: number | null;
-  /** From `laterRooms`: rooms not listed as free at `at`, muted below the free ones. */
+  /** From `laterRooms`: rooms that free up later today, muted below the free ones. */
   later?: readonly LaterRoom[];
 };
 
@@ -69,8 +69,6 @@ export function formatDuration(minutes: number): string {
 
 const floorName = (floor: number) => (floor === 0 ? "Ground floor" : `Floor ${floor}`);
 
-const NOT_FREE_AGAIN = "not free again today";
-
 const placeLabel = (room: { id: string; floor: number }) =>
   `${room.id}, ${floorName(room.floor).toLowerCase()}`;
 
@@ -80,7 +78,6 @@ function roomLabel(room: FreeRoom): string {
 }
 
 function laterLabel(room: LaterRoom): string {
-  if (room.freeAt === null) return `${placeLabel(room)}, ${NOT_FREE_AGAIN}`;
   const until = room.restOfDay ? "for the rest of the day" : `until ${room.freeUntil}`;
   return `${placeLabel(room)}, free at ${room.freeAt} ${until}`;
 }
@@ -128,9 +125,9 @@ function FreeList({ rooms, at, still }: FreeListProps) {
 }
 
 /**
- * Rooms free later (DIRECTION.md § Rooms free later): every room the free list leaves
- * out, below it and muted, each with when it frees up next. Same rows, hairlines and
- * motion as the free list; no new colours.
+ * Rooms free later (DIRECTION.md § Rooms free later): the rooms the free list leaves
+ * out that do free up today, below it and muted, each with when it frees up next. Same
+ * rows, hairlines and motion as the free list; no new colours.
  */
 function LaterList({ later, still }: { later: readonly LaterRoom[]; still: boolean }) {
   return (
@@ -173,9 +170,6 @@ function LaterRow({ room, index, still }: { room: LaterRoom; index: number; stil
 
 /** Right column: "free at" + the serif time, "until" (or rest of day) under it. */
 function FreeAt({ room }: { room: LaterRoom }) {
-  if (room.freeAt === null) {
-    return <span className="text-right text-muted-foreground text-sm">{NOT_FREE_AGAIN}</span>;
-  }
   return (
     <div className="flex flex-col items-end text-right">
       <p className="flex items-baseline gap-1.5">
