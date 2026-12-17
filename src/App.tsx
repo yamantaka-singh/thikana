@@ -10,6 +10,7 @@ import {
   RoomListSkeleton,
   SkeletonBar,
 } from "@/components/RoomList";
+import { MakerAvatar, SiteFooter } from "@/components/SiteLinks";
 import { Button } from "@/components/ui/button";
 import {
   campusNow,
@@ -391,6 +392,9 @@ export function App() {
               />
             )}
           </main>
+
+          <SiteFooter />
+          <MakerAvatar />
         </div>
       </MotionConfig>
     </LazyMotion>

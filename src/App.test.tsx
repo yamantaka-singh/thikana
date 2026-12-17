@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BlockFile, BlockIndex } from "../shared/types";
@@ -912,5 +914,165 @@ describe("App: loading and focus", () => {
   it("does not steal focus on first load", async () => {
     await openB3();
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// T14: Suggestions link, floating maker avatar, search and answer-engine metadata
+// ---------------------------------------------------------------------------
+
+describe("App: Suggestions link and maker avatar", () => {
+  function expectSuggestions() {
+    const link = screen.getByRole("link", { name: /^Suggestions/ });
+    expect(link.getAttribute("href")).toBe(CONFIG.suggestionsUrl);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.textContent).toBe("Suggestions (opens GitHub in a new tab)");
+    expect(within(link).getByText(/opens GitHub in a new tab/).className).toContain("sr-only");
+  }
+
+  function expectAvatar() {
+    const link = screen.getByRole("link", { name: "Made by yamantaka-singh on GitHub" });
+    expect(link.getAttribute("href")).toBe(CONFIG.makerUrl);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.textContent).toBe("");
+    const img = link.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("/avatar.png");
+    expect(img?.getAttribute("alt")).toBe("");
+    expect(img?.getAttribute("width")).toBe("44");
+    expect(img?.getAttribute("height")).toBe("44");
+    expect(img?.getAttribute("decoding")).toBe("async");
+    expect(link.className).toContain("fixed");
+  }
+
+  it("points at the maker's GitHub issues and profile", () => {
+    expect(CONFIG.suggestionsUrl).toBe("https://github.com/yamantaka-singh/thikana/issues/new");
+    expect(CONFIG.makerUrl).toBe("https://github.com/yamantaka-singh");
+  });
+
+  it("shows both on the picker", async () => {
+    mockFetch();
+    render(<App />);
+    await pickerHeading();
+
+    expectSuggestions();
+    expectAvatar();
+  });
+
+  it("shows both on a block screen", async () => {
+    await openB3();
+
+    expectSuggestions();
+    expectAvatar();
+  });
+
+  it("shows both while loading and on the error screen", async () => {
+    mockFetch({ index: () => json({ error: "down" }, 500) });
+    render(<App />);
+    expectSuggestions();
+    expectAvatar();
+
+    await screen.findByText(ERROR_TEXT);
+    expectSuggestions();
+    expectAvatar();
+  });
+
+  it("keeps the Suggestions link in a footer after <main>, clear of the avatar", async () => {
+    mockFetch();
+    render(<App />);
+    await pickerHeading();
+
+    const footer = screen.getByRole("contentinfo");
+    expect(footer.contains(screen.getByRole("link", { name: /^Suggestions/ }))).toBe(true);
+    expect(footer.className).toContain("pb-[calc(5rem+env(safe-area-inset-bottom))]");
+    expect(
+      screen.getByRole("main").compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+});
+
+describe("index.html: search and answer-engine metadata", () => {
+  const doc = new DOMParser().parseFromString(
+    readFileSync(join(process.cwd(), "index.html"), "utf8"),
+    "text/html",
+  );
+  const meta = (selector: string) => doc.querySelector(selector)?.getAttribute("content") ?? "";
+  type Node_ = { "@type": string; mainEntity?: Question[] } & Record<string, unknown>;
+  type Question = { name: string; acceptedAnswer: { text: string } };
+  const ld = () => {
+    const scripts = doc.querySelectorAll('script[type="application/ld+json"]');
+    expect(scripts).toHaveLength(1);
+    return JSON.parse(scripts[0]?.textContent ?? "") as { "@graph": Node_[] };
+  };
+  const faq = () => ld()["@graph"].find((n) => n["@type"] === "FAQPage")?.mainEntity ?? [];
+
+  it("has a one-sentence description of at most 155 characters naming the campus", () => {
+    const description = meta('meta[name="description"]');
+    expect(description.length).toBeGreaterThan(40);
+    expect(description.length).toBeLessThanOrEqual(155);
+    expect(description).toMatch(/Chandigarh University/);
+    expect(description).toMatch(/no login/i);
+    expect(doc.title.startsWith("Thikana")).toBe(true);
+    expect(meta('meta[name="theme-color"]')).toBe("#FAF9F5");
+  });
+
+  it("has Open Graph and Twitter tags without a domain-bound URL", () => {
+    expect(meta('meta[property="og:type"]')).toBe("website");
+    expect(meta('meta[property="og:title"]')).toBe(doc.title);
+    expect(meta('meta[property="og:description"]')).toBe(meta('meta[name="description"]'));
+    expect(meta('meta[property="og:site_name"]')).toBe("Thikana");
+    expect(meta('meta[property="og:image"]')).toBe("/pwa-512x512.png");
+    expect(meta('meta[name="twitter:card"]')).toBe("summary");
+    expect(meta('meta[name="twitter:title"]')).toBe(doc.title);
+    expect(meta('meta[name="twitter:description"]')).toBe(meta('meta[name="description"]'));
+    expect(doc.querySelector('meta[property="og:url"]')).toBeNull();
+    expect(doc.querySelector('link[rel="canonical"]')).toBeNull();
+  });
+
+  it("describes a free WebApplication", () => {
+    const app = ld()["@graph"].find((n) => n["@type"] === "WebApplication");
+    expect(app).toMatchObject({
+      name: "Thikana",
+      applicationCategory: "EducationalApplication",
+      operatingSystem: "Any",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
+    });
+  });
+
+  it("answers four questions, the hours one from CONFIG so copy cannot drift", () => {
+    const questions = faq();
+    expect(questions).toHaveLength(4);
+    const hours = questions.find((q) => /hours|open/i.test(q.name))?.acceptedAnswer.text ?? "";
+    expect(hours).toContain(CONFIG.campusOpen);
+    expect(hours).toContain(CONFIG.campusClose);
+    expect(hours).toMatch(/Monday to Saturday/);
+    expect(hours).toMatch(/Sunday/);
+    const blocks = questions.find((q) => /block/i.test(q.name))?.acceptedAnswer.text ?? "";
+    for (const id of IDS) expect(blocks).toContain(id);
+    const official = questions.find((q) => /official/i.test(q.name))?.acceptedAnswer.text ?? "";
+    expect(official).toMatch(/^No/);
+  });
+});
+
+describe("public: robots.txt and llms.txt", () => {
+  const read = (name: string) => readFileSync(join(process.cwd(), "public", name), "utf8");
+
+  it("robots.txt allows everyone and has no sitemap line", () => {
+    const robots = read("robots.txt");
+    expect(robots).toMatch(/^User-agent: \*$/m);
+    expect(robots).toMatch(/^Allow: \/$/m);
+    expect(robots).not.toMatch(/sitemap/i);
+  });
+
+  it("llms.txt follows llmstxt.org and repeats CONFIG's hours and suggestions URL", () => {
+    const llms = read("llms.txt");
+    expect(llms.startsWith("# Thikana\n")).toBe(true);
+    expect(llms).toMatch(/^> .+/m);
+    expect(llms).toContain(CONFIG.campusOpen);
+    expect(llms).toContain(CONFIG.campusClose);
+    expect(llms).toContain(CONFIG.suggestionsUrl);
+    for (const id of IDS) expect(llms).toContain(id);
   });
 });

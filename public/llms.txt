@@ -1,0 +1,27 @@
+# Thikana
+
+> Thikana is a free, unofficial web app that shows which lecture halls are empty right now, block by block, at Chandigarh University. No login.
+
+## What it does
+
+Pick your block and Thikana lists the rooms that are free now, longest free stretch first, with the time each one is next in use. You can check another time of day. Rooms that free up later today are listed below, muted.
+
+## Blocks
+
+A1, A2, A3, B1, B2, B3, B4, B5, D1, D2, D3, D4, D5, D6, D7 and D8.
+
+## Campus hours
+
+Lecture halls are treated as open from 09:30 to 16:30, Monday to Saturday, and closed on Sunday. Outside those hours Thikana shows no free rooms.
+
+## How it decides a room is free
+
+A room is free when no class in the published timetable is scheduled in it at that time. Rooms free for under 15 minutes are left out. The timetable is loaded from the university each night.
+
+## Not official
+
+Thikana is an unofficial student project, not run by the university. Timetables change, so check the door before you settle in.
+
+## Suggestions
+
+Report a problem or suggest a change: https://github.com/yamantaka-singh/thikana/issues/new

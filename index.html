@@ -3,12 +3,73 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Find a free classroom right now." />
+    <meta name="description" content="Find free lecture halls by block at Chandigarh University right now. No login: pick your block and see which rooms are empty." />
     <meta name="theme-color" content="#FAF9F5" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
-    <title>Thikana</title>
+    <title>Thikana — free lecture halls now</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Thikana" />
+    <meta property="og:title" content="Thikana — free lecture halls now" />
+    <meta property="og:description" content="Find free lecture halls by block at Chandigarh University right now. No login: pick your block and see which rooms are empty." />
+    <meta property="og:image" content="/pwa-512x512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Thikana — free lecture halls now" />
+    <meta name="twitter:description" content="Find free lecture halls by block at Chandigarh University right now. No login: pick your block and see which rooms are empty." />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Thikana",
+            "description": "Free lecture halls by block at Chandigarh University, right now. No login.",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Any",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is Thikana?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Thikana is a free web app that shows which lecture halls are empty right now, block by block, at Chandigarh University. There is no login."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Which blocks does Thikana cover?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Sixteen blocks: A1, A2, A3, B1, B2, B3, B4, B5, D1, D2, D3, D4, D5, D6, D7 and D8."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What are the campus hours Thikana uses?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Lecture halls are treated as open from 09:30 to 16:30, Monday to Saturday, and closed on Sunday. Outside those hours Thikana shows no free rooms."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Thikana official?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Thikana is an unofficial student project. It works from the published timetable, so check the door before you settle in."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

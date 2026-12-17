@@ -17,6 +17,22 @@ test("home page renders Thikana", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Thikana" })).toBeVisible();
 });
 
+test("crawler files and page metadata are served", async ({ page, request }) => {
+  const robots = await request.get("/robots.txt");
+  expect(robots.status()).toBe(200);
+  expect(robots.headers()["content-type"]).toMatch(/^text\/plain/);
+  expect(await robots.text()).toContain("User-agent");
+
+  const llms = await request.get("/llms.txt");
+  expect(llms.status()).toBe(200);
+  expect(await llms.text()).toMatch(/^# Thikana/);
+
+  await page.goto("/");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /.+/);
+  const jsonLd = await page.locator('script[type="application/ld+json"]').textContent();
+  expect(() => JSON.parse(jsonLd ?? "")).not.toThrow();
+});
+
 test("service worker registers and activates", async ({ page, request }) => {
   await page.goto("/");
 

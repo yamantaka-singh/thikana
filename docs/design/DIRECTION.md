@@ -71,6 +71,11 @@ Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the sc
 - **Title:** "Campus is closed" while following the clock, "Campus closed at HH:MM" at a picked time.
 - **Body:** before opening, "Lecture halls open at 09:30." plus an outline "See 09:30" button that picks the opening time. After close, "Lecture halls closed at 16:30. Back at 09:30." (or "Back Monday at 09:30." when tomorrow is closed). On Sunday, "Closed on Sundays. Back Monday at 09:30." No button after close or on Sunday: there is nothing to plan.
 
+## Suggestions link and maker avatar
+- **Suggestions:** one quiet text link in a page footer below `<main>`, on every screen (picker, loading, block, error). Small muted ink (`text-sm`, 5.63:1), a hairline rule above, an underline on hover only, the global clay focus ring. It is a 44 px tall target, opens `CONFIG.suggestionsUrl` in a new tab, and its accessible name adds "(opens GitHub in a new tab)" as visually hidden text.
+- **Avatar:** the maker's GitHub picture, `/avatar.png`, picture only (no name), in a 44 px circle (`size-11`, the one place a circle is allowed) with a 1 px `--border` ring. It is `position: fixed`, 16 px from the bottom and right edges plus `env(safe-area-inset-*)`, above content. Hover moves the ring to clay (pointer devices, 150 ms, instant under reduced motion). Focus uses the global ring. The `<img>` has `width`/`height`, `decoding="async"` and empty `alt`, and the link carries `aria-label="Made by yamantaka-singh on GitHub"`, so nothing shifts and the name is read once.
+- **Never covers content:** the footer's bottom padding is 80 px plus `env(safe-area-inset-bottom)` (16 + 44 + 16 + 4), so the last row, the Suggestions link, "Retry", "See 09:30" and "Now" scroll clear of the avatar at 375 × 812. Any new bottom content goes above the footer, never below it.
+
 ## Component states
 - **Rest:** card surface, hairline border, ink label.
 - **Hover** (pointer devices only): muted surface, `border-strong`.

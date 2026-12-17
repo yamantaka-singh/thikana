@@ -12,4 +12,8 @@ export const CONFIG = {
   minFreeMinutes: 15,
   /** Data older than this many days triggers the stale banner (Q14). */
   staleDays: 7,
+  /** Where students leave suggestions. Source: user asked for a "suggestions tab" linking to GitHub issues. */
+  suggestionsUrl: "https://github.com/yamantaka-singh/thikana/issues/new",
+  /** The maker's GitHub profile, behind the floating avatar. Source: user asked for the profile picture bottom right. */
+  makerUrl: "https://github.com/yamantaka-singh",
 };
