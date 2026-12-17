@@ -5,12 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type FreeRoom, freeRooms, toMinutes } from "@/lib/freeRooms";
 import type { BlockFile } from "../../shared/types";
 import { CONFIG } from "../config";
+import { handLoopPath } from "./HandCircle";
 import { formatDuration, RoomList, RoomListSkeleton } from "./RoomList";
-
-// rough-notation draws with SVG path lengths jsdom does not have, so the
-// circle's contract is checked against a stand-in with the same API.
-const rough = vi.hoisted(() => ({ annotate: vi.fn(), show: vi.fn(), remove: vi.fn() }));
-vi.mock("rough-notation", () => ({ annotate: rough.annotate }));
 
 const THURSDAY = 4;
 
@@ -169,80 +165,105 @@ function stubReadyState(state: DocumentReadyState) {
   Object.defineProperty(document, "readyState", { value: state, configurable: true });
 }
 
-/** Lets queued timers and the mocked chunk's import settle. */
+/** Lets queued timers settle. */
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 const roomIdOf = (row: HTMLElement | undefined) =>
   row?.querySelector<HTMLElement>('[data-slot="room-id"]');
 
+/** The room id's box: jsdom lays nothing out, so every element gets it. */
+const ID_BOX = { width: 72, height: 28 };
+
+const circles = () => document.querySelectorAll<SVGSVGElement>('svg[data-slot="hand-circle"]');
+const circledRow = () => circles()[0]?.closest("li") ?? undefined;
+const circlePath = () => circles()[0]?.querySelector("path");
+
 describe("RoomList: best-room circle", () => {
   beforeEach(() => {
-    for (const fn of Object.values(rough)) fn.mockReset();
-    rough.annotate.mockImplementation(() => ({ show: rough.show, remove: rough.remove }));
     // jsdom has no requestIdleCallback either; run idle work on the next task.
     vi.stubGlobal("requestIdleCallback", (cb: IdleRequestCallback) =>
       window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0),
     );
     vi.stubGlobal("cancelIdleCallback", (id: number) => window.clearTimeout(id));
-    document.documentElement.style.setProperty("--primary", "#a94e2c");
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(ID_BOX.width);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(ID_BOX.height);
   });
 
   afterEach(() => {
     cleanup(); // unmount while the stubs still exist
     vi.unstubAllGlobals();
     Reflect.deleteProperty(document, "readyState");
-    document.documentElement.style.removeProperty("--primary");
   });
 
-  it("circles the best room's id in clay, without animation under reduced motion", async () => {
+  it("circles only the best room's id, whole and still under reduced motion", async () => {
     stubReducedMotion(true);
     const at = toMinutes("11:52");
     render(<RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />);
 
-    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
-    const [target, config] = rough.annotate.mock.calls[0] ?? [];
-    expect(target).toBe(roomIdOf(screen.getAllByRole("listitem")[0]));
-    expect((target as HTMLElement).textContent).toBe("B3-204");
-    expect(config).toMatchObject({ type: "circle", color: "#a94e2c", animate: false });
-    expect(rough.show).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(circles()).toHaveLength(1));
+    const best = screen.getAllByRole("listitem")[0];
+    expect(circledRow()).toBe(best);
+    expect(roomIdOf(best)?.textContent).toBe("B3-204");
+    // Beside the id in its `relative` wrapper, so it never takes part in the row's layout.
+    const svg = circles()[0];
+    expect(svg?.parentElement).toBe(roomIdOf(best)?.parentElement);
+    expect(svg?.parentElement?.className).toContain("relative");
+    expect(svg?.getAttribute("aria-hidden")).toBe("true");
+    expect(circlePath()?.getAttribute("d")).toBe(
+      handLoopPath("B3-204", ID_BOX.width, ID_BOX.height),
+    );
+    expect(circlePath()?.hasAttribute("class")).toBe(false);
   });
 
-  it("draws the circle over 800 ms when motion is allowed", async () => {
+  it("draws the circle on when motion is allowed", async () => {
     stubReducedMotion(false);
     const at = toMinutes("11:52");
     render(<RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />);
 
-    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
-    expect(rough.annotate.mock.calls[0]?.[1]).toMatchObject({
-      animate: true,
-      animationDuration: 800,
-    });
+    await waitFor(() => expect(circles()).toHaveLength(1));
+    expect(circlePath()?.getAttribute("class")).toBe("animate-hand-draw");
   });
 
-  it("removes the old circle before circling a new best room, and on unmount", async () => {
-    stubReducedMotion(true);
+  it("keeps the same loop, not a redraw, while the same room stays best", async () => {
+    stubReducedMotion(false);
+    const at = toMinutes("11:52");
+    const rooms = freeRooms(B3, THURSDAY, at);
+    const { rerender } = render(<RoomList rooms={rooms} at={at} picked={false} nextFree={null} />);
+    await waitFor(() => expect(circles()).toHaveLength(1));
+    const [svg, d] = [circles()[0], circlePath()?.getAttribute("d")];
+
+    rerender(<RoomList rooms={rooms} at={at + 1} picked={false} nextFree={null} />);
+
+    expect(circles()).toHaveLength(1);
+    expect(circles()[0]).toBe(svg);
+    expect(circlePath()?.getAttribute("d")).toBe(d);
+  });
+
+  it("moves to a new best room with a fresh loop, and goes away on unmount", async () => {
+    stubReducedMotion(false);
     const morning = toMinutes("11:52");
     const afternoon = toMinutes("14:00");
     const { rerender, unmount } = render(
       <RoomList rooms={freeRooms(B3, THURSDAY, morning)} at={morning} picked nextFree={null} />,
     );
-    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(circles()).toHaveLength(1));
+    const before = circles()[0];
 
     rerender(
       <RoomList rooms={freeRooms(B3, THURSDAY, afternoon)} at={afternoon} picked nextFree={null} />,
     );
 
-    expect(rough.remove).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(2));
-    const target = rough.annotate.mock.calls[1]?.[0] as HTMLElement;
-    expect(target.textContent).toBe("B3-101");
-    expect(target).toBe(roomIdOf(screen.getAllByRole("listitem")[0]));
-    expect(rough.remove.mock.invocationCallOrder[0]).toBeLessThan(
-      rough.annotate.mock.invocationCallOrder[1] ?? 0,
+    await waitFor(() => expect(roomIdOf(circledRow())?.textContent).toBe("B3-101"));
+    expect(circles()).toHaveLength(1);
+    expect(circledRow()).toBe(screen.getAllByRole("listitem")[0]);
+    expect(circles()[0]).not.toBe(before);
+    expect(circlePath()?.getAttribute("d")).toBe(
+      handLoopPath("B3-101", ID_BOX.width, ID_BOX.height),
     );
+    expect(circlePath()?.getAttribute("class")).toBe("animate-hand-draw");
 
     unmount();
-    expect(rough.remove).toHaveBeenCalledTimes(2);
+    expect(circles()).toHaveLength(0);
   });
 
   it("waits for the window load event before scheduling or drawing the circle", async () => {
@@ -258,14 +279,14 @@ describe("RoomList: best-room circle", () => {
     await nextTask();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(idle).not.toHaveBeenCalled();
-    expect(rough.annotate).not.toHaveBeenCalled();
+    expect(circles()).toHaveLength(0);
 
     stubReadyState("complete");
     window.dispatchEvent(new Event("load"));
 
-    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(circles()).toHaveLength(1));
     expect(idle).toHaveBeenCalledTimes(1);
-    expect(rough.annotate.mock.calls[0]?.[0]).toBe(roomIdOf(screen.getAllByRole("listitem")[0]));
+    expect(circledRow()).toBe(screen.getAllByRole("listitem")[0]);
   });
 
   it("holds the circle until a second has passed since load, then draws it", async () => {
@@ -276,7 +297,7 @@ describe("RoomList: best-room circle", () => {
     vi.stubGlobal("requestIdleCallback", idle);
     // The page finished loading just now.
     const justLoaded = [{ loadEventStart: performance.now() }] as unknown as PerformanceEntryList;
-    vi.spyOn(performance, "getEntriesByType").mockReturnValue(justLoaded);
+    const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue(justLoaded);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       const at = toMinutes("11:52");
@@ -286,14 +307,15 @@ describe("RoomList: best-room circle", () => {
 
       await vi.advanceTimersByTimeAsync(900);
       expect(idle).not.toHaveBeenCalled();
+      expect(circles()).toHaveLength(0);
 
       await vi.advanceTimersByTimeAsync(200);
       expect(idle).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
-      vi.restoreAllMocks();
+      navigation.mockRestore();
     }
-    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(circles()).toHaveLength(1));
   });
 
   it("never circles a list that unmounted before the page loaded", async () => {
@@ -312,7 +334,7 @@ describe("RoomList: best-room circle", () => {
     await nextTask();
 
     expect(idle).not.toHaveBeenCalled();
-    expect(rough.annotate).not.toHaveBeenCalled();
+    expect(circles()).toHaveLength(0);
   });
 
   it("never throws when matchMedia and requestIdleCallback are missing", async () => {
@@ -322,7 +344,7 @@ describe("RoomList: best-room circle", () => {
     render(<RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />);
 
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
-    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(circles()).toHaveLength(1));
   });
 });
 
