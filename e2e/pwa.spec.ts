@@ -61,7 +61,7 @@ test("manifest is installable and every icon is a PNG", async ({ page, request }
   expect(manifest).toMatchObject({
     name: "Thikana",
     short_name: "Thikana",
-    description: expect.stringContaining("lecture halls"),
+    description: expect.stringContaining("lecture hall"),
     id: "/",
     categories: ["education", "utilities"],
     start_url: "/",

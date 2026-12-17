@@ -22,7 +22,7 @@ export default defineConfig({
         short_name: "Thikana",
         // The same sentence as index.html's meta description; a test keeps them equal.
         description:
-          "Free lecture halls by block, no login. Sample timetable for now: not the real Chandigarh University schedule yet.",
+          "Find a free lecture hall in your block at Chandigarh University, now or later today. No login.",
         // A stable identity: the install survives a change of start_url.
         id: "/",
         start_url: "/",
