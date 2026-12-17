@@ -51,6 +51,17 @@ function expectKeyIsAllowed(key: string): void {
 
 function expectNoCookie(res: Response): void {
   expect(res.headers.get("set-cookie")).toBeNull();
+  expect(res.headers.get("access-control-allow-origin")).toBeNull();
+}
+
+/** The only log line is the fixed text plus the error name: no message, no stack. */
+function expectLoggedNameOnly(log: { mock: { calls: unknown[][] } }): void {
+  expect(log.mock.calls).toEqual([["kv read failed", "Error"]]);
+  for (const arg of log.mock.calls.flat()) {
+    expect(String(arg)).not.toContain("SECRETTOKEN");
+    expect(String(arg)).not.toContain("boom");
+    expect(String(arg)).not.toMatch(/\bat /);
+  }
 }
 
 const index: BlockIndex = {
@@ -126,7 +137,7 @@ describe("GET /api/blocks/:id", () => {
     ["missing param", undefined],
     ["trailing newline", "B3\n"],
     ["leading space", " B3"],
-    ["percent-encoded", "%42%33"],
+    ["literal %42%33 string (not decoded again)", "%42%33"],
     ["null byte", "B3\0"],
     ["unicode lookalike", "В3"],
     ["prototype key", "__proto__"],
@@ -197,7 +208,7 @@ describe("GET /api/blocks/:id", () => {
     expect(JSON.parse(body)).toEqual(UNAVAILABLE);
     expect(body).not.toContain("SECRETTOKEN");
     expect(body).not.toContain(failure.stack ?? "no-stack");
-    expect(JSON.stringify(log.mock.calls)).not.toContain("SECRETTOKEN");
+    expectLoggedNameOnly(log);
   });
 });
 
@@ -217,7 +228,7 @@ describe("GET /api/blocks error and cookie rules", () => {
     expect(JSON.parse(body)).toEqual(UNAVAILABLE);
     expect(body).not.toContain("SECRETTOKEN");
     expect(body).not.toContain(failure.stack ?? "no-stack");
-    expect(JSON.stringify(log.mock.calls)).not.toContain("SECRETTOKEN");
+    expectLoggedNameOnly(log);
   });
 
   it("sets no cookie on the 200 or 503 response and reads only the blocks key", async () => {
