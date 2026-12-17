@@ -20,6 +20,7 @@
     "serve:e2e": "node scripts/serve-seeded.mjs",
     "size": "size-limit",
     "gen:fixtures": "node scripts/gen-fixtures.mjs",
+    "sync:kv": "node scripts/sync-kv.mjs",
     "lhci": "lhci autorun"
   },
   "dependencies": {

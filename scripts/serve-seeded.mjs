@@ -4,16 +4,19 @@
 //   1. `vite build` (skip with SKIP_BUILD=1)
 //   2. `vite preview` on an internal 127.0.0.1 port — the built Worker runs in workerd with local KV
 //   3. a compressing reverse proxy on the public port (PORT, default 4173), 127.0.0.1 only
-//   4. run the Worker's cron once through Miniflare's local explorer API, via the proxy
+//   4. import the sample feed with the nightly importer (shared/importer.ts, the same code
+//      the GitHub Actions sync runs) and write it to local KV through Miniflare's local
+//      explorer KV bulk API, via the proxy: the same [{key, value}] body as
+//      `wrangler kv bulk put` and the Cloudflare API
 //   5. confirm GET /api/blocks is 200, print `ready`, keep serving until stopped
 //
 // Why the proxy: in production Cloudflare's edge gzip/brotli-compresses text responses
 // (the entry chunk ships at ~97 kB, not 305 kB); `vite preview` sends them uncompressed.
 // Compressing here, the way the edge does, makes Lighthouse measure what production ships.
 //
-// The production build has no dev-trigger token: its /__void/scheduled needs CRON_SECRET,
-// which is unset locally (401). The local explorer route exists only in local preview.
-// Child output is piped through a redactor so no trigger credential is ever printed.
+// The Worker has no cron (the nightly sync runs in GitHub Actions; docs/decisions/0001),
+// so local KV is written directly. The local explorer route exists only in local preview.
+// Child output is piped through a redactor so no credential is ever printed.
 
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -25,6 +28,7 @@ import { dirname, join } from "node:path";
 import { pipeline } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createBrotliCompress, createGzip, constants as zlib } from "node:zlib";
+import { runnerImport } from "vite";
 
 const HOST = "127.0.0.1";
 const DEFAULT_PORT = 4173;
@@ -40,13 +44,16 @@ const HOP_BY_HOP = ["connection", "keep-alive", "transfer-encoding"];
 const BROTLI_QUALITY = 5;
 const STARTUP_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 250;
-// Backstop for a transient non-2xx or network error on the first cron trigger. The known
+// Backstop for a transient non-2xx or network error on the first KV write. The known
 // 502 ("owner of Worker is unavailable") is avoided at the source: each run gets its own
 // throwaway dev registry (see main), so a stale entry from an earlier, killed run cannot be hit.
-const CRON_ATTEMPTS = 5;
-const CRON_BACKOFF_MS = 500;
+const SEED_ATTEMPTS = 5;
+const SEED_BACKOFF_MS = 500;
+const KV_BINDING = "KV";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const fixturesDir = fileURLToPath(new URL("../fixtures", import.meta.url));
+const importerModule = fileURLToPath(new URL("../shared/importer-io.ts", import.meta.url));
 // `vite/bin/vite.js` is not in vite's package exports; locate it from package.json.
 const vitePackageJson = createRequire(import.meta.url).resolve("vite/package.json");
 const viteBin = join(dirname(vitePackageJson), JSON.parse(readFileSync(vitePackageJson)).bin.vite);
@@ -71,13 +78,26 @@ function fail(message) {
   process.exit(1);
 }
 
-function readWorkerConfig() {
+/** The id of the Worker's KV namespace, which the local explorer also uses locally. */
+function readKvNamespaceId() {
   const config = JSON.parse(readFileSync(new URL("../dist/ssr/wrangler.json", import.meta.url)));
-  const cron = config.triggers?.crons?.[0];
-  if (typeof config.name !== "string" || typeof cron !== "string") {
-    throw new Error("dist/ssr/wrangler.json has no worker name or cron trigger");
+  const namespace = config.kv_namespaces?.find((ns) => ns.binding === KV_BINDING);
+  if (typeof namespace?.id !== "string" || !/^[A-Za-z0-9_-]+$/.test(namespace.id)) {
+    throw new Error(`dist/ssr/wrangler.json has no ${KV_BINDING} namespace`);
   }
-  return { name: config.name, cron };
+  return namespace.id;
+}
+
+/** The sample feed as KV entries, through the nightly importer. */
+async function importFixtures() {
+  const { module: io } = await runnerImport(importerModule).catch(() => {
+    throw new Error("could not load the importer");
+  });
+  try {
+    return await io.seedEntries(fixturesDir);
+  } catch (error) {
+    throw new Error(`importer rejected the sample feed (${io.safeError(error)})`);
+  }
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -195,16 +215,17 @@ async function waitForServer(base) {
   throw new Error(`server did not start within ${STARTUP_TIMEOUT_MS} ms`);
 }
 
-async function triggerCron(base, worker) {
-  const url = `${base}/cdn-cgi/local/explorer/api/local/scheduled?worker=${encodeURIComponent(worker.name)}`;
+async function writeKv(base, namespaceId, entries) {
+  const url = `${base}/cdn-cgi/local/explorer/api/storage/kv/namespaces/${namespaceId}/bulk`;
   const res = await fetch(url, {
-    method: "POST",
+    method: "PUT",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ cron: worker.cron }),
+    body: JSON.stringify(entries),
   });
   const body = await res.json().catch(() => null);
-  if (!res.ok || body?.success !== true || body?.result?.outcome !== "ok") {
-    throw new Error(`cron trigger failed (HTTP ${res.status})`);
+  const failed = body?.result?.unsuccessful_keys ?? [];
+  if (!res.ok || body?.success !== true || failed.length > 0) {
+    throw new Error(`local KV write failed (HTTP ${res.status})`);
   }
   const check = await fetch(`${base}/api/blocks`);
   if (check.status !== 200) throw new Error(`/api/blocks is ${check.status} after seeding`);
@@ -212,18 +233,18 @@ async function triggerCron(base, worker) {
 
 // Retry on any failure (non-2xx, network error). Only the status or error class is
 // ever reported: no response body, URL or header is logged.
-async function runCron(base, worker) {
-  let lastMessage = "cron trigger failed";
-  for (let attempt = 1; attempt <= CRON_ATTEMPTS; attempt += 1) {
+async function seedKv(base, namespaceId, entries) {
+  let lastMessage = "local KV write failed";
+  for (let attempt = 1; attempt <= SEED_ATTEMPTS; attempt += 1) {
     try {
-      await triggerCron(base, worker);
+      await writeKv(base, namespaceId, entries);
       return;
     } catch (error) {
       lastMessage = error instanceof Error ? error.message : lastMessage;
-      if (attempt < CRON_ATTEMPTS) await sleep(CRON_BACKOFF_MS * attempt);
+      if (attempt < SEED_ATTEMPTS) await sleep(SEED_BACKOFF_MS * attempt);
     }
   }
-  throw new Error(`${lastMessage} after ${CRON_ATTEMPTS} attempts`);
+  throw new Error(`${lastMessage} after ${SEED_ATTEMPTS} attempts`);
 }
 
 async function main() {
@@ -237,7 +258,14 @@ async function main() {
     });
     if (build.status !== 0) fail("vite build failed");
   }
-  const worker = readWorkerConfig();
+  let namespaceId;
+  let entries;
+  try {
+    namespaceId = readKvNamespaceId();
+    entries = await importFixtures();
+  } catch (error) {
+    fail(error instanceof Error ? error.message : "seed preparation failed");
+  }
   const internalPort = await freePort();
 
   const registryDir = mkdtempSync(join(tmpdir(), "thikana-dev-registry-"));
@@ -272,8 +300,8 @@ async function main() {
 
   try {
     await waitForServer(`http://${HOST}:${internalPort}`);
-    // Through the proxy: seeding also proves it forwards POST bodies and serves /api/blocks.
-    await runCron(base, worker);
+    // Through the proxy: seeding also proves it forwards PUT bodies and serves /api/blocks.
+    await seedKv(base, namespaceId, entries);
   } catch (error) {
     fail(error instanceof Error ? error.message : "startup failed");
   }

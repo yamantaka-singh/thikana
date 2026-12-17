@@ -35,18 +35,19 @@ Status: design agreed on 2026-12-17. No code yet.
 | Q25 | Visual identity | Start from Anthropic's palette and calm, warm, generous-spacing feel. No Anthropic name or logo. Free fonts only. All colours live in one tokens file; the final palette is decided later. |
 | Q26/Q28 | Animation | Motion for list, card and gesture animation. CSS and View Transitions for screen changes. rough-notation, loaded after first paint, for hand-drawn highlights. GSAP only for a future marketing page. Respects `prefers-reduced-motion`. |
 | Q27 | Speed budget | See below. |
-| Q29 | Nightly sync | A scheduled Cloudflare Worker writes per-block JSON to R2 or KV and serves it. |
+| Q29 | Nightly sync | A nightly GitHub Actions job imports the feed and writes per-block JSON to KV; a Cloudflare Worker serves it. (Was a scheduled Worker: Workers Free gives 10 ms CPU per run, too little for the import. See ADR 0001.) |
 
 ## Architecture
 
 ```
 University IT feed (API or nightly CSV/Excel URL)
-        │  nightly, IT key held as a Worker secret
+        │  nightly, IT key held as a GitHub Actions secret
         ▼
-Scheduled Cloudflare Worker (importer)
+GitHub Actions nightly job (importer, .github/workflows/sync.yml)
   - fetch the feed, normalise it, drop labs and any section/faculty fields
-  - validate against the shared type; on failure keep the old files and alert
-  - write blocks.json and <block>.json to R2/KV
+  - validate against the shared type and the data the site serves now;
+    on failure write nothing (old data stays) and GitHub emails the failure
+  - write blocks and block:<id> to KV with `wrangler kv bulk put`
         │
         ▼
 Worker route  GET /data/blocks.json, GET /data/<block>.json

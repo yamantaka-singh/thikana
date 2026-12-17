@@ -2,7 +2,8 @@ import { defineHandler } from "void";
 import type { BlockIndex } from "../../shared/types";
 import { notSynced, ok, read } from "./blocks/_http";
 
-// GET /api/blocks → the BlockIndex written by crons/sync.ts.
+// GET /api/blocks → the BlockIndex the nightly sync writes to KV (scripts/sync-kv.mjs,
+// run by .github/workflows/sync.yml).
 // 503 until the first successful sync; 500 if KV is unreachable.
 export const GET = defineHandler(async () => {
   const result = await read<BlockIndex>("blocks");

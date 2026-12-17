@@ -1,4 +1,4 @@
-// Data contract shared by the importer (crons/), the API (routes/) and the app (src/).
+// Data contract shared by the importer (shared/importer.ts), the API (routes/) and the app (src/).
 // PRD §6.3. Times are campus local time (Asia/Kolkata), `HH:MM`, 24-hour.
 // `day` is 1 = Monday … 7 = Sunday.
 // There is deliberately no field for section, subject or faculty, so that

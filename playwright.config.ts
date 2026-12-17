@@ -15,7 +15,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: "npm run serve:e2e",
-    // Playwright treats 200–403 as ready. /api/blocks is 503 until the cron has
+    // Playwright treats 200–403 as ready. /api/blocks is 503 until serve:e2e has
     // seeded KV, so readiness here means "built, serving and seeded".
     url: `${BASE_URL}/api/blocks`,
     env: { PORT: String(PORT) },

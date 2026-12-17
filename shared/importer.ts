@@ -1,6 +1,3 @@
-import { defineScheduled } from "void";
-import { env } from "void/env";
-import { kv } from "void/kv";
 import { z } from "zod";
 import {
   BlockFileSchema,
@@ -10,29 +7,33 @@ import {
   MAX_ERROR_LENGTH,
   MAX_EXAM_WEEKS,
   MAX_ROOMS_PER_BLOCK,
-} from "../shared/schema";
-import type { BlockFile } from "../shared/types";
+} from "./schema";
+import type { BlockFile, BlockIndex } from "./types";
 
-// Nightly at 02:00 IST (20:30 UTC).
-export const cron = "30 20 * * *";
-
-// Nightly importer: feed → parse → keep lecture rooms → copy only the public
-// §6.3 fields → validate → write KV. On any failure the previous data stays,
-// `sync` records a redacted error and the alert webhook is called.
-//
-// Until the real IT feed (M3), the feed is the fake timetable in fixtures/.
+// Nightly importer core, pure: feed → parse → keep lecture rooms → copy only the
+// public §6.3 fields → validate → compare with the stored data → KV entries.
+// No Void imports and no I/O: shared/importer-io.ts feeds it, scripts/sync-kv.mjs
+// runs it in GitHub Actions (.github/workflows/sync.yml), and scripts/serve-seeded.mjs
+// uses it to seed local KV. On any failure it throws a SyncFailure and nothing is written.
 
 /** The raw feed: the block index plus one file per block. Untrusted. */
 export type RawFeed = { index: unknown; files: unknown[] };
 
-export type SyncStatus = { ok: true; at: string } | { ok: false; at: string; error: string };
+/** Stored under `sync` after a successful import. Failures are not stored (see the ADR). */
+export type SyncStatus = { ok: true; at: string };
+
+export type ImportResult = { index: BlockIndex; files: BlockFile[]; status: SyncStatus };
+
+/** What the regression guards compare against: the data the site serves now. */
+export type Previous = { blockCount: number; busyByBlock: ReadonlyMap<string, number> };
+
+/** One `wrangler kv bulk put` / KV bulk API item. `value` is the JSON text Void's `kv.get` decodes. */
+export type KvEntry = { key: string; value: string };
 
 /** Only rooms of this kind are public. Labs, restricted rooms and anything unknown are dropped. */
 const PUBLIC_ROOM_KIND = "lecture";
 /** Reject a sync whose total classes fall below this share of the stored total. */
 const MIN_BUSY_KEPT_RATIO = 0.5;
-/** The alert webhook call is aborted after this long. */
-export const ALERT_TIMEOUT_MS = 10_000;
 const MAX_RAW_TEXT = 200;
 const SAFE_ERROR_CHARS = /[^A-Za-z0-9_.@:-]/g;
 /** Built-in error class names (TypeError, SyntaxError, AbortError, …). */
@@ -84,8 +85,11 @@ const OutputSchema = z.object({
 type RawFile = z.infer<typeof RawFileSchema>;
 type Output = z.infer<typeof OutputSchema>;
 
-/** A failure the importer detects itself. `code` is a fixed identifier. */
-class SyncFailure extends Error {
+/**
+ * The importer's only failure type. `code` is log-safe: a fixed identifier such
+ * as `block_emptied`, or Zod issues as `code@path` (never input values).
+ */
+export class SyncFailure extends Error {
   constructor(readonly code: string) {
     super(code);
     this.name = "SyncFailure";
@@ -93,8 +97,8 @@ class SyncFailure extends Error {
 }
 
 /**
- * A log- and alert-safe description of a failure: Zod issues as `code@path`,
- * otherwise the error's name. Never the message, input values, URLs or tokens.
+ * A log-safe description of a failure: Zod issues as `code@path`, otherwise the
+ * error's name. Never the message, input values, URLs or tokens.
  */
 export function safeError(e: unknown): string {
   return describe(e).replace(SAFE_ERROR_CHARS, "").slice(0, MAX_ERROR_LENGTH) || "UnknownError";
@@ -150,36 +154,20 @@ function normalise(raw: RawFeed, at: string): Output {
   return OutputSchema.parse({ index, files });
 }
 
-type Previous = { blockCount: number; busyByBlock: Map<string, number> };
-
 /**
- * The stored data the regression guards compare against. A missing,
- * unreadable or invalid `blocks` value means "no previous data" (guards
- * skipped); so does an unreadable or invalid block file, for that block.
+ * The regression baseline from stored values: the `blocks` index and the block
+ * files by id. An invalid index means "no previous data" (guards skipped); an
+ * invalid or missing block file is skipped for that block only.
  */
-async function readPrevious(): Promise<Previous | null> {
-  const index = BlockIndexSchema.safeParse(await readKv("blocks"));
-  if (!index.success) return null;
+export function toPrevious(index: unknown, files: ReadonlyMap<string, unknown>): Previous | null {
+  const parsed = BlockIndexSchema.safeParse(index);
+  if (!parsed.success) return null;
 
-  const counts = await Promise.all(
-    index.data.blocks.map(async ({ id }) => {
-      const file = BlockFileSchema.safeParse(await readKv(`block:${id}`));
-      return file.success ? ([id, file.data.busy.length] as const) : null;
-    }),
-  );
-  return {
-    blockCount: index.data.blocks.length,
-    busyByBlock: new Map(counts.filter((entry) => entry !== null)),
-  };
-}
-
-async function readKv(key: string): Promise<unknown> {
-  try {
-    return await kv.get(key);
-  } catch (e) {
-    console.warn(`sync: stored ${key} unreadable (${safeError(e)}); treated as no previous data`);
-    return null;
-  }
+  const counts = parsed.data.blocks.flatMap(({ id }) => {
+    const file = BlockFileSchema.safeParse(files.get(id));
+    return file.success ? [[id, file.data.busy.length] as const] : [];
+  });
+  return { blockCount: parsed.data.blocks.length, busyByBlock: new Map(counts) };
 }
 
 /**
@@ -187,7 +175,7 @@ async function readKv(key: string): Promise<unknown> {
  * vanish, or less than half the classes overall.
  *
  * If a drop is legitimate (blocks removed, a term ends), fix it by hand:
- * delete the `blocks` key in KV, then re-run the sync.
+ * delete the `blocks` key in KV (the site then answers 503), then re-run the sync.
  */
 function checkRegression(previous: Previous, files: BlockFile[]): void {
   if (files.length < previous.blockCount) throw new SyncFailure("block_count_dropped");
@@ -201,68 +189,27 @@ function checkRegression(previous: Previous, files: BlockFile[]): void {
   if (after < before * MIN_BUSY_KEPT_RATIO) throw new SyncFailure("busy_dropped");
 }
 
-async function sendAlert(error: string, at: string): Promise<void> {
-  const url = env.ALERT_WEBHOOK_URL;
-  if (!url) return;
-  const content = `Thikana sync failed at ${at}: ${error}. Feed status: null. Previous data kept.`;
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
-      redirect: "error",
-      signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
-    });
-    if (!res.ok) console.error(`sync: alert webhook returned status ${res.status}`);
-  } catch (e) {
-    console.error(`sync: alert webhook failed (${safeError(e)})`);
-  }
-}
-
-async function recordFailure(e: unknown, at: string): Promise<SyncStatus> {
-  const status: SyncStatus = { ok: false, at, error: safeError(e) };
-  console.error(`sync failed: ${status.error}`);
-  try {
-    await kv.put("sync", status);
-  } catch (writeError) {
-    console.error(`sync: could not record the failure (${safeError(writeError)})`);
-  }
-  await sendAlert(status.error, at);
-  return status;
-}
-
-/** Import `raw` into KV. Never throws: failures are recorded in `sync` and alerted. */
-export async function sync(raw: RawFeed, now = new Date()): Promise<SyncStatus> {
-  const at = now.toISOString();
+/**
+ * Import `raw` as of `at` (ISO 8601). `previous` null skips the regression
+ * guards (first run). Throws only SyncFailure; Zod errors arrive as their
+ * `code@path` description.
+ */
+export function importFeed(raw: RawFeed, previous: Previous | null, at: string): ImportResult {
   try {
     const { index, files } = normalise(raw, at);
-    const previous = await readPrevious();
     if (previous) checkRegression(previous, files);
-
-    for (const file of files) await kv.put(`block:${file.block}`, file);
-    await kv.put("blocks", index);
-    const status: SyncStatus = { ok: true, at };
-    await kv.put("sync", status);
-    return status;
+    return { index, files, status: { ok: true, at } };
   } catch (e) {
-    return recordFailure(e, at);
+    if (e instanceof SyncFailure) throw e;
+    throw new SyncFailure(safeError(e));
   }
 }
 
-const INDEX_FIXTURE = "../fixtures/blocks.json";
-const fixtureModules = import.meta.glob<unknown>("../fixtures/*.json", {
-  eager: true,
-  import: "default",
-});
-
-/** The fake feed: fixtures/blocks.json plus every fixtures/<block>.json. */
-export function loadFixtures(): RawFeed {
-  const files = Object.entries(fixtureModules)
-    .filter(([path]) => path !== INDEX_FIXTURE)
-    .map(([, data]) => data);
-  return { index: fixtureModules[INDEX_FIXTURE], files };
+/** Every `block:<id>`, then `blocks`, then `sync`, as JSON text. */
+export function toKvEntries({ index, files, status }: ImportResult): KvEntry[] {
+  return [
+    ...files.map((file) => ({ key: `block:${file.block}`, value: JSON.stringify(file) })),
+    { key: "blocks", value: JSON.stringify(index) },
+    { key: "sync", value: JSON.stringify(status) },
+  ];
 }
-
-export default defineScheduled(async (controller) => {
-  await sync(loadFixtures(), new Date(controller.scheduledTime));
-});

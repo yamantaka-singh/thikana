@@ -11,6 +11,10 @@ playwright-report
 /fixtures/*.json
 !/fixtures/blocks.json
 
+# nightly sync output (npm run sync:kv), uploaded by .github/workflows/sync.yml
+/kv-bulk.json
+/kv-bulk.json.partial
+
 # secrets: local env files (only the example is tracked)
 .env
 .env.*

@@ -1,7 +1,8 @@
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import scheduled, { cron } from "../crons/sync";
 import { GET } from "../routes/api/blocks";
 import { GET as GET_BLOCK } from "../routes/api/blocks/[id]";
+import { seedEntries } from "../shared/importer-io";
 import { BLOCK_ID, type BlockFile, type BlockIndex } from "../shared/types";
 import { kv, rawKv, resetKv } from "./stubs/kv";
 
@@ -293,17 +294,13 @@ describe("read-only routes", () => {
   });
 });
 
-describe("cron → route integration", () => {
-  it("runs nightly at 02:00 IST", () => {
-    expect(cron).toBe("30 20 * * *");
-  });
-
-  it("seeds the 24 lecture blocks that the route then serves; D6, the library, is a 404", async () => {
-    await scheduled(
-      { cron, scheduledTime: Date.parse("2026-12-17T20:30:00Z"), noRetry() {} },
-      {} as never,
-      {} as never,
-    );
+describe("importer → route integration", () => {
+  it("serves the 24 lecture blocks the importer's bulk entries hold; D6, the library, is a 404", async () => {
+    const fixturesDir = fileURLToPath(new URL("../fixtures", import.meta.url));
+    const entries = await seedEntries(fixturesDir, new Date("2026-12-17T20:30:00Z"));
+    // The stub stores JSON.stringify(value), so this stores exactly each entry's text.
+    for (const { key, value } of entries) await kv.put(key, JSON.parse(value));
+    for (const { key, value } of entries) expect(rawKv(key)).toBe(value);
 
     const res = await getBlocks();
     const body = (await res.json()) as BlockIndex;
@@ -337,5 +334,7 @@ describe("cron → route integration", () => {
     ]);
     expect(body.updatedAt).toBe("2026-12-17T20:30:00.000Z");
     expect((await getBlock("D6")).status).toBe(404);
+    const b3 = entries.find((e) => e.key === "block:B3");
+    expect(await (await getBlock("B3")).text()).toBe(b3?.value);
   });
 });

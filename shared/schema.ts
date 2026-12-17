@@ -1,5 +1,5 @@
 // Zod schemas for the public data contract (PRD §6.3, shared/types.ts).
-// The importer (crons/sync.ts) validates everything it writes against these.
+// The importer (shared/importer.ts) validates everything it writes against these.
 // Objects are strict: an unknown key (say, a stray `faculty`) is an error,
 // so private fields cannot reach KV even if normalisation regresses.
 
@@ -12,7 +12,7 @@ export const MAX_BUSY_PER_BLOCK = 5000;
 export const MAX_EXAM_WEEKS = 20;
 export const MAX_BLOCK_NAME = 40;
 export const MAX_FLOOR = 99;
-/** Upper bound for `sync.error` and the alert text built from it. */
+/** Upper bound for an importer failure description (`safeError`). */
 export const MAX_ERROR_LENGTH = 500;
 
 const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
