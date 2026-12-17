@@ -1,13 +1,26 @@
 import { AnimatePresence, m, useIsPresent } from "motion/react";
-import { useEffect, useRef, useState } from "react";
 import { type FreeRoom, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
-import { HandCircle } from "./HandCircle";
 
 // One geometry for real rows and skeleton rows, so loading never shifts the page.
 // 72 px: a 24 px serif id line over a 22 px floor line, with 13 px above and below.
 const ROW_CLASS =
   "grid h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-border border-b";
+/** The first plain row, right under the best-room card, also gets the rule above it. */
+const FIRST_ROW_CLASS = cn(ROW_CLASS, "border-t");
+
+// The best room's card (DIRECTION.md § Best room), shared with the skeleton's first row.
+// 104 px: a 16 px label, 4 px gap, 30 px serif id line and 22 px floor line (72 px of
+// content) centred inside a 1 px hairline. `content-center` centres that one grid row;
+// `items-end` then sits the free-until time on the id's line and the duration on the
+// floor's. The 2 px clay rule is a pseudo-element, clipped to the card's radius.
+const BEST_CLASS = cn(
+  "relative mb-4 grid h-26 grid-cols-[minmax(0,1fr)_auto] content-center items-end gap-x-4",
+  "overflow-hidden rounded-lg border border-border bg-card px-5",
+  "before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary",
+);
+
+const rowClass = (index: number) => (index === 1 ? FIRST_ROW_CLASS : ROW_CLASS);
 
 // Row motion (DIRECTION.md § Motion). The eases are the JS twins of
 // --ease-enter and --ease-exit in src/index.css.
@@ -17,7 +30,7 @@ const ROW_STAGGER_S = 0.03;
 const MAX_STAGGERED_ROWS = 8;
 const ROW_RISE_PX = 6;
 
-// The hand-drawn circle on the best room waits until the browser is idle after page load.
+// `afterPageLoad`: deferred work waits until the browser is idle after page load.
 const IDLE_TIMEOUT_MS = 1000;
 /** Where requestIdleCallback is missing (Safari), wait this long instead. */
 const IDLE_FALLBACK_MS = 200;
@@ -59,82 +72,119 @@ const prefersReducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function RoomList({ rooms, at, picked, nextFree }: RoomListProps) {
-  const circleReady = usePageSettled();
-
   if (rooms.length === 0) return <NoRooms at={at} picked={picked} nextFree={nextFree} />;
   const still = prefersReducedMotion();
+  const bestTitle = picked ? `Best at ${toHHMM(at)}` : "Best right now";
   return (
     // `relative`: popLayout lifts leaving rows out of the flow, positioned against the list.
-    <ul aria-label="Free rooms" className="relative border-border border-t">
+    <ul aria-label="Free rooms" className="relative">
       {/* initial={false}: the first list paints fully visible without waiting for
           Motion's lazy features (it is the LCP element); only later changes animate. */}
       <AnimatePresence initial={false} mode="popLayout">
-        {rooms.map((room, i) => (
-          <RoomRow
-            key={room.id}
-            room={room}
-            at={at}
-            index={i}
-            still={still}
-            circled={circleReady && i === 0}
-          />
-        ))}
+        {rooms.map((room, i) =>
+          i === 0 ? (
+            // Its own key: when the best room changes, the old card leaves and the new
+            // one enters like any row, instead of a plain row turning into a card.
+            <BestRoomCard
+              key={`best:${room.id}`}
+              room={room}
+              at={at}
+              title={bestTitle}
+              still={still}
+            />
+          ) : (
+            <RoomRow key={room.id} room={room} at={at} index={i} still={still} />
+          ),
+        )}
       </AnimatePresence>
     </ul>
   );
 }
 
-type RoomRowProps = {
+/** Enter (fade plus a 6 px rise, staggered by position) and exit (fade) for any row. */
+function rowMotion(index: number, still: boolean) {
+  const delay = Math.min(index, MAX_STAGGERED_ROWS - 1) * ROW_STAGGER_S;
+  return {
+    initial: { opacity: 0, y: still ? 0 : ROW_RISE_PX },
+    animate: { opacity: 1, y: 0, transition: { ...ROW_ENTER, delay } },
+    exit: { opacity: 0, transition: ROW_EXIT },
+  };
+}
+
+type RowProps = {
   room: FreeRoom;
   at: number;
-  index: number;
-  /** Reduced motion: rows do not rise and the circle appears whole. */
+  /** Reduced motion: rows fade but do not rise. */
   still: boolean;
-  /** True for the best row once the page has settled after load. */
-  circled: boolean;
 };
 
-function RoomRow({ room, at, index, still, circled }: RoomRowProps) {
-  // A leaving row fades out over the list for 180 ms; nobody should read or circle it.
+/** The best free room: a white card with a clay rule, its id and time one step larger. */
+function BestRoomCard({ room, at, title, still }: RowProps & { title: string }) {
+  // A leaving card fades out over the list for 180 ms; nobody should read it.
   const present = useIsPresent();
-  const idRef = useRef<HTMLSpanElement>(null);
-  const delay = Math.min(index, MAX_STAGGERED_ROWS - 1) * ROW_STAGGER_S;
+  return (
+    <m.li
+      aria-label={`${title}: ${roomLabel(room)}`}
+      aria-hidden={!present || undefined}
+      data-best={present || undefined}
+      className={BEST_CLASS}
+      {...rowMotion(0, still)}
+    >
+      <div className="flex min-w-0 flex-col">
+        <span className="mb-1 truncate text-label text-primary uppercase">{title}</span>
+        <span data-slot="room-id" className="truncate font-serif text-display-lg">
+          {room.id}
+        </span>
+        <span className="text-muted-foreground text-sm">{floorName(room.floor)}</span>
+      </div>
+      <FreeUntil room={room} at={at} timeClass="text-display-lg" />
+    </m.li>
+  );
+}
+
+function RoomRow({ room, at, index, still }: RowProps & { index: number }) {
+  // A leaving row fades out over the list for 180 ms; nobody should read it.
+  const present = useIsPresent();
   return (
     <m.li
       aria-label={roomLabel(room)}
       aria-hidden={!present || undefined}
-      data-best={(index === 0 && present) || undefined}
-      className={ROW_CLASS}
-      initial={{ opacity: 0, y: still ? 0 : ROW_RISE_PX }}
-      animate={{ opacity: 1, y: 0, transition: { ...ROW_ENTER, delay } }}
-      exit={{ opacity: 0, transition: ROW_EXIT }}
+      className={rowClass(index)}
+      {...rowMotion(index, still)}
     >
-      {/* `relative`: the circle's SVG is positioned against this box, never the moving row. */}
-      <div className="relative flex min-w-0 flex-col">
-        <span
-          ref={idRef}
-          data-slot="room-id"
-          className="max-w-full self-start truncate font-serif text-display-sm"
-        >
+      <div className="flex min-w-0 flex-col">
+        <span data-slot="room-id" className="truncate font-serif text-display-sm">
           {room.id}
         </span>
-        {/* Mounts fresh on each new best room, so every new best room is drawn anew. */}
-        {circled && present && <HandCircle seed={room.id} targetRef={idRef} drawOn={!still} />}
         <span className="text-muted-foreground text-sm">{floorName(room.floor)}</span>
       </div>
-      <div className="flex flex-col items-end text-right">
-        <p className="flex items-baseline gap-1.5">
-          <span className="text-muted-foreground text-sm">free until</span>{" "}
-          <time dateTime={room.freeUntil} className="font-serif text-display-sm">
-            {room.freeUntil}
-          </time>
-        </p>
-        {/* Rest-of-day rows run to campus close (`freeRooms` caps at CONFIG.campusClose). */}
-        <span className="text-muted-foreground text-sm">
-          ({room.restOfDay ? "rest of day" : formatDuration(toMinutes(room.freeUntil) - at)})
-        </span>
-      </div>
+      <FreeUntil room={room} at={at} timeClass="text-display-sm" />
     </m.li>
+  );
+}
+
+type FreeUntilProps = {
+  room: FreeRoom;
+  at: number;
+  /** The serif time's size: one step larger on the best-room card. */
+  timeClass: "text-display-sm" | "text-display-lg";
+};
+
+/** Right column: "free until" + the serif time, the duration under it. */
+function FreeUntil({ room, at, timeClass }: FreeUntilProps) {
+  return (
+    <div className="flex flex-col items-end text-right">
+      <p className="flex items-baseline gap-1.5">
+        <span className="text-muted-foreground text-sm">free until</span>{" "}
+        <time dateTime={room.freeUntil} className={`font-serif ${timeClass}`}>
+          {room.freeUntil}
+        </time>
+      </p>
+      {/* Rest-of-day rows run to campus close (`freeRooms` caps at CONFIG.campusClose). */}
+      <span className="text-muted-foreground text-sm">
+        ({room.restOfDay ? "rest of day" : formatDuration(toMinutes(room.freeUntil) - at)})
+      </span>
+    </div>
   );
 }
 
@@ -188,16 +238,6 @@ export function afterPageLoad(task: () => void): () => void {
   return () => cancelStep();
 }
 
-/**
- * False until the page has settled after load (see `afterPageLoad`), then true for
- * good: the first circle waits for the first paint; later best rooms circle at once.
- */
-function usePageSettled(): boolean {
-  const [settled, setSettled] = useState(false);
-  useEffect(() => afterPageLoad(() => setSettled(true)), []);
-  return settled;
-}
-
 function NoRooms({ at, picked, nextFree }: Omit<RoomListProps, "rooms">) {
   const title = picked ? `No rooms free at ${toHHMM(at)}` : "No rooms free right now";
   return (
@@ -226,13 +266,24 @@ export function SkeletonBar({ className }: { className: string }) {
 
 const SKELETON_ROWS = 3;
 
-/** Placeholder rows with exactly the real rows' geometry. */
+/** Placeholder rows with exactly the real list's geometry: the best-room card, then rows. */
 export function RoomListSkeleton() {
   return (
-    <div aria-hidden="true" className="border-border border-t">
-      {Array.from({ length: SKELETON_ROWS }, (_, i) => (
+    <div aria-hidden="true">
+      <div data-skeleton-row className={BEST_CLASS}>
+        <div className="flex flex-col gap-2">
+          <SkeletonBar className="h-3 w-24" />
+          <SkeletonBar className="h-6 w-24" />
+          <SkeletonBar className="h-3 w-14" />
+        </div>
+        <div className="flex flex-col items-end gap-2">
+          <SkeletonBar className="h-6 w-32" />
+          <SkeletonBar className="h-3 w-12" />
+        </div>
+      </div>
+      {Array.from({ length: SKELETON_ROWS - 1 }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: static placeholders, never reordered
-        <div key={i} data-skeleton-row className={ROW_CLASS}>
+        <div key={i} data-skeleton-row className={rowClass(i + 1)}>
           <div className="flex flex-col gap-2">
             <SkeletonBar className="h-5 w-20" />
             <SkeletonBar className="h-3 w-14" />

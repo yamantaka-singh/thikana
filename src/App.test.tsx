@@ -398,7 +398,7 @@ describe("App: free rooms now", () => {
 
     expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
     expect(rowLabels()).toEqual([
-      "B3-204, floor 2, free for the rest of the day",
+      "Best right now: B3-204, floor 2, free for the rest of the day",
       "B3-102, floor 1, free until 14:40",
       "B3-101, floor 1, free until 13:00",
     ]);
@@ -413,7 +413,7 @@ describe("App: free rooms now", () => {
 
     expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
     expect(rowLabels()).toEqual([
-      "B3-101, floor 1, free for the rest of the day",
+      "Best at 14:00: B3-101, floor 1, free for the rest of the day",
       "B3-204, floor 2, free for the rest of the day",
       "B3-205, floor 2, free until 15:00",
       "B3-102, floor 1, free until 14:40",
@@ -438,7 +438,7 @@ describe("App: free rooms now", () => {
     fireEvent.click(screen.getByRole("button", { name: "Now" }));
 
     expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
-    expect(rowLabels()[0]).toBe("B3-204, floor 2, free for the rest of the day");
+    expect(rowLabels()[0]).toBe("Best right now: B3-204, floor 2, free for the rest of the day");
     expect(timeInput().value).toBe("11:52");
     expect(screen.queryByRole("button", { name: "Now" })).toBeNull();
     expect(document.activeElement).toBe(timeInput());
@@ -577,7 +577,7 @@ describe("App: motion fallbacks", () => {
     render(<App />);
     await screen.findByRole("heading", { name: "Block B3" });
     expect(rowLabels()).toEqual([
-      "B3-204, floor 2, free for the rest of the day",
+      "Best right now: B3-204, floor 2, free for the rest of the day",
       "B3-102, floor 1, free until 14:40",
       "B3-101, floor 1, free until 13:00",
     ]);
@@ -588,7 +588,7 @@ describe("App: motion fallbacks", () => {
 
     await screen.findByRole("heading", { name: "Block D1" });
     expect(rowLabels()).toEqual([
-      "D1-100, floor 1, free for the rest of the day",
+      "Best right now: D1-100, floor 1, free for the rest of the day",
       "D1-101, floor 1, free for the rest of the day",
       "D1-102, floor 1, free for the rest of the day",
     ]);

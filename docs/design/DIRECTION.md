@@ -10,11 +10,11 @@ Source Serif 4 Variable (display: block ids and names, the big time). Inter Vari
 | Role | Token | Step | Font | Size / line-height | Tracking | Weight |
 |---|---|---|---|---|---|---|
 | display-xl (block name, the time) | `text-display-xl` | φ² | Serif | 41.89 / 46 px | -0.02em | 500 |
-| display-lg (screen heading, error heading) | `text-display-lg` | φ | Serif | 25.89 / 30 px | -0.015em | 500 |
+| display-lg (screen heading, error heading, best-room id and time) | `text-display-lg` | φ | Serif | 25.89 / 30 px | -0.015em | 500 |
 | display-sm (wordmark, picker ids, room ids, free-until time) | `text-display-sm` | √φ (φ^0.5) | Serif | 20.35 / 24 px | -0.01em | 500 |
 | body (UI, inputs; never below 16 px) | `text-base`, unsized text | 1 (φ⁰) | Inter | 16 / 26 px | 0 | 400 |
 | small (floor, duration, footer, buttons) | `text-sm` | φ^-0.25 | Inter | 14.19 / 22 px | 0 | 400–500 |
-| label (group letters, meta) | `text-label` | φ^-0.5 | Inter | 12.58 / 16 px | +0.06em | 500, muted |
+| label (group letters, meta, best-room label in clay caps) | `text-label` | φ^-0.5 | Inter | 12.58 / 16 px | +0.06em | 500, muted |
 
 φ^1.5 (32.93 px) is free for a role that needs it. Use no size outside this table.
 
@@ -42,11 +42,20 @@ Headings use `text-wrap: balance` and copy uses `text-wrap: pretty`. Paragraphs 
 Clay text never sits on a background darker than `muted`.
 
 ## Motion (spec for T6; T4 only ships colour and press transitions)
-- **Durations:** 100 ms press; 150 ms hover and colour; 240 ms screen swap (picker to list, View Transition cross-fade); 320 ms list-row enter and 180 ms exit; 30 ms stagger, capped at 8 rows; 800 ms for the one hand-drawn circle on the best room (our own SVG pen loop: one open clay stroke of about 1.2 turns that overshoots its start, seeded per room id), drawn once after first paint.
+- **Durations:** 100 ms press; 150 ms hover and colour; 240 ms screen swap (picker to list, View Transition cross-fade); 320 ms list-row enter and 180 ms exit; 30 ms stagger, capped at 8 rows.
 - **Easing:** enter `cubic-bezier(0.22, 1, 0.36, 1)`; exit `cubic-bezier(0.4, 0, 1, 1)`; swap `cubic-bezier(0.65, 0, 0.35, 1)`.
-- **What moves:** list rows (opacity plus 6 px rise), screen swaps, the best-room circle, the press scale (0.97), and the skeleton's slow 1.6 s opacity pulse.
+- **What moves:** list rows and the best-room card (opacity plus 6 px rise), screen swaps, the press scale (0.97), and the skeleton's slow 1.6 s opacity pulse.
 - **What never moves:** the header, the wordmark, digits (no count-ups or rolling numbers), page layout (no shift between loading and loaded), and the freshness line. Nothing loops except the skeleton pulse.
 - **`prefers-reduced-motion: reduce`:** no transforms, no pulse, colour changes are instant.
+
+## Best room
+The first free room (the list is sorted best first) is promoted by type and layout, not decoration.
+- **Card:** the list's first `<li>`, a white `--card` tile with the hairline border and 10 px radius, 104 px tall, 20 px side padding, 16 px above the remaining rows. A 2 px clay rule runs down its left edge, inside the card, full height.
+- **Inside:** a clay label in label caps, "Best right now" (following the clock) or "Best at HH:MM" (picked time). Under it the room id in serif display-lg and the floor in small muted text. On the right, "free until" in small muted text plus the time in serif display-lg, with the duration under it; rest of day shows the campus close time plus "(rest of day)". This is the same structure as the other rows, one step larger.
+- **Rows below** stay as they are, with a hairline above the first one. One free room shows only the card. No "Also free" heading: the card's white surface already separates it.
+- **Accessible name:** "Best right now: B3-205, floor 2, free until 14:00" (or "Best at 11:52: …", "…, free for the rest of the day"). Other rows keep their plain labels.
+- **Motion:** none of its own. When the best room changes, the old card leaves and the new one enters like any row.
+- **Loading:** the skeleton's first row uses the card's exact class, so loading to loaded never shifts.
 
 ## Component states
 - **Rest:** card surface, hairline border, ink label.
