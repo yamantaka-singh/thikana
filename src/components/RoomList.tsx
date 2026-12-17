@@ -16,13 +16,18 @@ const ROW_STAGGER_S = 0.03;
 const MAX_STAGGERED_ROWS = 8;
 const ROW_RISE_PX = 6;
 
-// The hand-drawn circle on the best room: drawn once the browser is idle after paint.
+// The hand-drawn circle on the best room: drawn once the browser is idle after page load.
 const CIRCLE_MS = 800;
 /** [top/bottom, left/right] px: stays inside the 20 px gutter at 375 px. */
 const CIRCLE_PADDING: [number, number] = [2, 8];
 const IDLE_TIMEOUT_MS = 1000;
 /** Where requestIdleCallback is missing (Safari), wait this long instead. */
 const IDLE_FALLBACK_MS = 200;
+/**
+ * Decorative chunks also wait this long past `load`: the room list paints only after
+ * its data is fetched, and fetches do not hold `load` back.
+ */
+const SETTLE_AFTER_LOAD_MS = 1000;
 const BEST_ROOM_ID = '[data-best] [data-slot="room-id"]';
 
 type RoomListProps = {
@@ -132,10 +137,48 @@ function whenIdle(task: () => void): () => void {
   return () => window.clearTimeout(id);
 }
 
+/**
+ * Milliseconds since the `load` event began: 0 while it is still being dispatched,
+ * Infinity where Navigation Timing is missing (the page is then long loaded).
+ */
+function msSinceLoad(): number {
+  const entries =
+    typeof performance.getEntriesByType === "function"
+      ? performance.getEntriesByType("navigation")
+      : [];
+  const nav = entries[0] as PerformanceNavigationTiming | undefined;
+  if (!nav) return Number.POSITIVE_INFINITY;
+  return nav.loadEventStart > 0 ? performance.now() - nav.loadEventStart : 0;
+}
+
+/**
+ * Runs `task` in the first idle slot once `SETTLE_AFTER_LOAD_MS` have passed since the
+ * window's `load` event; returns a cancel function. Decorative chunks wait on this,
+ * so their downloads never compete with the first paint of the room list. Long after
+ * load (later list changes) only the idle slot remains.
+ */
+export function afterPageLoad(task: () => void): () => void {
+  let cancelStep = () => {};
+  const settleThenIdle = () => {
+    const wait = Math.max(0, SETTLE_AFTER_LOAD_MS - msSinceLoad());
+    const id = window.setTimeout(() => {
+      cancelStep = whenIdle(task);
+    }, wait);
+    cancelStep = () => window.clearTimeout(id);
+  };
+  if (document.readyState === "complete") {
+    settleThenIdle();
+  } else {
+    window.addEventListener("load", settleThenIdle, { once: true });
+    cancelStep = () => window.removeEventListener("load", settleThenIdle);
+  }
+  return () => cancelStep();
+}
+
 type Annotation = ReturnType<typeof import("rough-notation").annotate>;
 
 /**
- * Circles the best room's id with rough-notation, loaded lazily after first paint.
+ * Circles the best room's id with rough-notation, loaded lazily after page load.
  * Each new list removes the old circle first; unmount removes it too.
  */
 function useBestRoomCircle(listRef: RefObject<HTMLUListElement | null>, listKey: string) {
@@ -143,7 +186,7 @@ function useBestRoomCircle(listRef: RefObject<HTMLUListElement | null>, listKey:
     if (listKey === "") return;
     let active = true;
     let annotation: Annotation | null = null;
-    const cancelIdle = whenIdle(() => {
+    const cancelLater = afterPageLoad(() => {
       import("rough-notation")
         .then(({ annotate }) => {
           const target = listRef.current?.querySelector<HTMLElement>(BEST_ROOM_ID);
@@ -170,7 +213,7 @@ function useBestRoomCircle(listRef: RefObject<HTMLUListElement | null>, listKey:
     });
     return () => {
       active = false;
-      cancelIdle();
+      cancelLater();
       annotation?.remove();
     };
   }, [listRef, listKey]);

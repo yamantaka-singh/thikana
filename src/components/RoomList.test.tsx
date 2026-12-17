@@ -164,6 +164,14 @@ function stubReducedMotion(reduce: boolean) {
   }));
 }
 
+/** Pretends the page is still loading (or done); `afterEach` restores jsdom's own value. */
+function stubReadyState(state: DocumentReadyState) {
+  Object.defineProperty(document, "readyState", { value: state, configurable: true });
+}
+
+/** Lets queued timers and the mocked chunk's import settle. */
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 20));
+
 const roomIdOf = (row: HTMLElement | undefined) =>
   row?.querySelector<HTMLElement>('[data-slot="room-id"]');
 
@@ -182,6 +190,7 @@ describe("RoomList: best-room circle", () => {
   afterEach(() => {
     cleanup(); // unmount while the stubs still exist
     vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, "readyState");
     document.documentElement.style.removeProperty("--primary");
   });
 
@@ -234,6 +243,76 @@ describe("RoomList: best-room circle", () => {
 
     unmount();
     expect(rough.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for the window load event before scheduling or drawing the circle", async () => {
+    stubReducedMotion(true);
+    const idle = vi.fn((cb: IdleRequestCallback) =>
+      window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0),
+    );
+    vi.stubGlobal("requestIdleCallback", idle);
+    stubReadyState("loading");
+    const at = toMinutes("11:52");
+    render(<RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />);
+
+    await nextTask();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(idle).not.toHaveBeenCalled();
+    expect(rough.annotate).not.toHaveBeenCalled();
+
+    stubReadyState("complete");
+    window.dispatchEvent(new Event("load"));
+
+    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+    expect(idle).toHaveBeenCalledTimes(1);
+    expect(rough.annotate.mock.calls[0]?.[0]).toBe(roomIdOf(screen.getAllByRole("listitem")[0]));
+  });
+
+  it("holds the circle until a second has passed since load, then draws it", async () => {
+    stubReducedMotion(true);
+    const idle = vi.fn((cb: IdleRequestCallback) =>
+      window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0),
+    );
+    vi.stubGlobal("requestIdleCallback", idle);
+    // The page finished loading just now.
+    const justLoaded = [{ loadEventStart: performance.now() }] as unknown as PerformanceEntryList;
+    vi.spyOn(performance, "getEntriesByType").mockReturnValue(justLoaded);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const at = toMinutes("11:52");
+      render(
+        <RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />,
+      );
+
+      await vi.advanceTimersByTimeAsync(900);
+      expect(idle).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(200);
+      expect(idle).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+    await waitFor(() => expect(rough.annotate).toHaveBeenCalledTimes(1));
+  });
+
+  it("never circles a list that unmounted before the page loaded", async () => {
+    const idle = vi.fn((cb: IdleRequestCallback) =>
+      window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0),
+    );
+    vi.stubGlobal("requestIdleCallback", idle);
+    stubReadyState("loading");
+    const at = toMinutes("11:52");
+    const { unmount } = render(
+      <RoomList rooms={freeRooms(B3, THURSDAY, at)} at={at} picked={false} nextFree={null} />,
+    );
+
+    unmount();
+    window.dispatchEvent(new Event("load"));
+    await nextTask();
+
+    expect(idle).not.toHaveBeenCalled();
+    expect(rough.annotate).not.toHaveBeenCalled();
   });
 
   it("never throws when matchMedia and requestIdleCallback are missing", async () => {

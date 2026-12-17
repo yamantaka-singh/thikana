@@ -3,7 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom";
 import { BlockPicker } from "@/components/BlockPicker";
 import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
-import { RoomList, RoomListSkeleton, SkeletonBar } from "@/components/RoomList";
+import { afterPageLoad, RoomList, RoomListSkeleton, SkeletonBar } from "@/components/RoomList";
 import { Button } from "@/components/ui/button";
 import { campusNow, freeRooms, nextFreeAt, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
@@ -191,8 +191,16 @@ const examWeeksOf = (index: BlockIndex): ExamWeeks => index.examWeeks ?? CONFIG.
 // Motion (DIRECTION.md § Motion)
 // ---------------------------------------------------------------------------
 
-/** Motion's DOM features live in their own chunk, fetched when the app mounts. */
-const loadMotionFeatures = () => import("./motionFeatures").then((mod) => mod.default);
+/**
+ * Motion's DOM features live in their own chunk, fetched only after the page has
+ * loaded so it never competes with the first room list (which paints without it).
+ */
+export const loadMotionFeatures = () =>
+  new Promise<void>((resolve) => {
+    afterPageLoad(resolve);
+  })
+    .then(() => import("./motionFeatures"))
+    .then((mod) => mod.default);
 
 /**
  * Runs a screen swap inside a View Transition (the 240 ms cross-fade in index.css)

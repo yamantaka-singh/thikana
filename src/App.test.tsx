@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BlockFile, BlockIndex } from "../shared/types";
-import { App } from "./App";
+import { App, loadMotionFeatures } from "./App";
 import { CONFIG } from "./config";
 
 const STORAGE_KEY = "thikana:block";
@@ -517,6 +517,33 @@ describe("App: motion fallbacks", () => {
       "D1-102, floor 1, free for the rest of the day",
     ]);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("D1");
+  });
+
+  it("fetches Motion's features only after the window load event", async () => {
+    // Run idle work on the next task; jsdom has no requestIdleCallback.
+    vi.stubGlobal("requestIdleCallback", (cb: IdleRequestCallback) =>
+      window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 50 }), 0),
+    );
+    vi.stubGlobal("cancelIdleCallback", (id: number) => window.clearTimeout(id));
+    Object.defineProperty(document, "readyState", { value: "loading", configurable: true });
+    try {
+      const settled = vi.fn();
+      const features = loadMotionFeatures().then((value) => {
+        settled();
+        return value;
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(settled).not.toHaveBeenCalled();
+
+      window.dispatchEvent(new Event("load"));
+
+      const { domAnimation } = await import("motion/react");
+      expect(await features).toBe(domAnimation);
+      expect(settled).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(document, "readyState");
+    }
   });
 
   it("swaps picker and list inside document.startViewTransition when it exists", async () => {
