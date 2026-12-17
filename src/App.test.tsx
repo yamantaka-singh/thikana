@@ -134,13 +134,75 @@ describe("App: block resolution", () => {
     expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/D8"]);
   });
 
-  it("?block=C1 (not in the index) shows the picker and fetches no block", async () => {
+  it("?block=D8 requests the block file alongside the index and waits for the index", async () => {
+    window.history.replaceState(null, "", "/?block=D8");
+    let releaseIndex: (r: Response) => void = () => {};
+    let releaseBlock: (r: Response) => void = () => {};
+    const fetchMock = mockFetch({
+      index: () => new Promise<Response>((resolve) => (releaseIndex = resolve)),
+      block: () => new Promise<Response>((resolve) => (releaseBlock = resolve)),
+    });
+    render(<App />);
+
+    // Both requests are in flight while neither has answered.
+    await waitFor(() => expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/D8"]));
+
+    // The block file alone is not enough: the index must list D8 first.
+    releaseBlock(json(blockFile("D8")));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(screen.queryByRole("heading", { name: "Block D8" })).toBeNull();
+    expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("true");
+
+    releaseIndex(json(INDEX));
+    expect(await screen.findByRole("heading", { name: "Block D8" })).toBeTruthy();
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/D8"]);
+  });
+
+  it("?block=C1 (not in the index) shows the picker and ignores C1's block file", async () => {
     window.history.replaceState(null, "", "/?block=C1");
+    let releaseIndex: (r: Response) => void = () => {};
+    const fetchMock = mockFetch({
+      index: () => new Promise<Response>((resolve) => (releaseIndex = resolve)),
+    });
+    render(<App />);
+    await waitFor(() => expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C1"]));
+    // C1's (valid) file arrives before the index does.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+    releaseIndex(json(INDEX));
+
+    await pickerHeading();
+    expect(screen.queryByRole("heading", { name: "Block C1" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /change block/i })).toBeNull();
+    expect(window.location.search).toBe("");
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C1"]);
+  });
+
+  it("drops an unlisted ?block= file unread and opens the stored block instead", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    window.history.replaceState(null, "", "/?block=C1");
+    // Read, C1's malformed file would clear the stored key.
+    const fetchMock = mockFetch({
+      block: (url) =>
+        url.endsWith("/C1") ? new Response("{ not json", { status: 200 }) : json(blockFile("B3")),
+    });
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Block B3" })).toBeTruthy();
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C1", "/api/blocks/B3"]);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("B3");
+    expect(window.location.search).toBe("");
+  });
+
+  it("never requests an id that fails BLOCK_ID, from the URL or from storage", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "../../admin");
+    window.history.replaceState(null, "", "/?block=../x");
     const fetchMock = mockFetch();
     render(<App />);
 
     await pickerHeading();
     expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(window.location.search).toBe("");
   });
 
@@ -151,7 +213,9 @@ describe("App: block resolution", () => {
 
     await pickerHeading();
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
+    expect(screen.queryByRole("heading", { name: "Block Z9" })).toBeNull();
+    // Z9 is shaped like an id, so its file was requested early, then ignored.
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/Z9"]);
   });
 
   it("Change block returns to the picker with the current block marked", async () => {
@@ -232,6 +296,18 @@ describe("App: loading and failure states", () => {
 
     expect(await screen.findByText("1 lecture hall")).toBeTruthy();
     expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/B3", "/api/blocks/B3"]);
+  });
+
+  it("a rejected block request shows the error with Retry and keeps the key", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    mockFetch({ block: () => Promise.reject(new TypeError("Failed to fetch")) });
+    render(<App />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(ERROR_TEXT);
+    expect(alert.textContent).not.toContain("Failed to fetch");
+    expect(within(alert).getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("B3");
   });
 
   it("malformed block JSON shows the error and clears the stored block", async () => {

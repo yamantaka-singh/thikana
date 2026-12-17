@@ -166,6 +166,18 @@ function resolveBlock(index: BlockIndex): string | null {
   return null;
 }
 
+/**
+ * The block `resolveBlock` will most likely pick, so its file can load alongside the
+ * index: `?block=`, else the stored block. A value that fails BLOCK_ID can never be
+ * in the index, so it is skipped here and never sent to the server.
+ */
+function likelyBlock(): string | null {
+  const fromUrl = new URLSearchParams(window.location.search).get(BLOCK_PARAM);
+  if (fromUrl !== null && BLOCK_ID.test(fromUrl)) return fromUrl;
+  const stored = readStoredBlock();
+  return stored !== null && BLOCK_ID.test(stored) ? stored : null;
+}
+
 /** Only shapes the first skeleton; the real choice waits for the index. */
 const hasBlockHint = () =>
   new URLSearchParams(window.location.search).has(BLOCK_PARAM) || readStoredBlock() !== null;
@@ -238,23 +250,36 @@ export function App() {
     heading.focus();
   }, [kind]);
 
-  const loadBlock = useCallback(async (index: BlockIndex, id: string) => {
-    const mine = ++ticket.current;
-    setScreen({ kind: "loading", index, blockId: id });
-    const result = await fetchBlock(id);
-    if (mine !== ticket.current) return;
-    if (result.ok) {
-      setScreen({ kind: "block", index, file: result.value });
-      return;
-    }
-    if (result.failure === "malformed") storeBlock(null);
-    setScreen({ kind: "error", index, blockId: id });
-  }, []);
+  /** Shows `id`'s skeleton, then its file or the error, unless a newer load took over. */
+  const showBlock = useCallback(
+    async (mine: number, index: BlockIndex, id: string, file: Promise<Loaded<BlockFile>>) => {
+      setScreen({ kind: "loading", index, blockId: id });
+      const result = await file;
+      if (mine !== ticket.current) return;
+      if (result.ok) {
+        setScreen({ kind: "block", index, file: result.value });
+        return;
+      }
+      if (result.failure === "malformed") storeBlock(null);
+      setScreen({ kind: "error", index, blockId: id });
+    },
+    [],
+  );
+
+  const loadBlock = useCallback(
+    (index: BlockIndex, id: string) => showBlock(++ticket.current, index, id, fetchBlock(id)),
+    [showBlock],
+  );
 
   const loadAll = useCallback(async () => {
     const mine = ++ticket.current;
     setScreen({ kind: "loading", index: null, blockId: null });
-    const result = await fetchIndex();
+    // The likely block's file loads alongside the index: one round trip instead of two.
+    // The index still decides; a file for an id it does not list is dropped unread.
+    const indexRequest = fetchIndex();
+    const guess = likelyBlock();
+    const early = guess === null ? null : { id: guess, file: fetchBlock(guess) };
+    const result = await indexRequest;
     if (mine !== ticket.current) return;
     if (!result.ok) {
       if (result.failure === "malformed") storeBlock(null);
@@ -272,8 +297,8 @@ export function App() {
     }
     const id = resolveBlock(index);
     if (id === null) setScreen({ kind: "picker", index, currentId: null });
-    else await loadBlock(index, id);
-  }, [loadBlock]);
+    else await showBlock(mine, index, id, early?.id === id ? early.file : fetchBlock(id));
+  }, [showBlock]);
 
   useEffect(() => {
     void loadAll();
