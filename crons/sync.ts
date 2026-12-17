@@ -31,7 +31,8 @@ export type SyncStatus = { ok: true; at: string } | { ok: false; at: string; err
 const PUBLIC_ROOM_KIND = "lecture";
 /** Reject a sync whose total classes fall below this share of the stored total. */
 const MIN_BUSY_KEPT_RATIO = 0.5;
-const ALERT_TIMEOUT_MS = 10_000;
+/** The alert webhook call is aborted after this long. */
+export const ALERT_TIMEOUT_MS = 10_000;
 const MAX_RAW_TEXT = 200;
 const SAFE_ERROR_CHARS = /[^A-Za-z0-9_.@:-]/g;
 /** Built-in error class names (TypeError, SyntaxError, AbortError, …). */

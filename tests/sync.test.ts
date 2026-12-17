@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import scheduled, { cron, loadFixtures, safeError, sync } from "../crons/sync";
+import scheduled, { ALERT_TIMEOUT_MS, cron, loadFixtures, safeError, sync } from "../crons/sync";
 import { BlockFileSchema, BlockIndexSchema, MAX_ERROR_LENGTH } from "../shared/schema";
 import { BLOCK_ID, type BlockFile, type BlockIndex, ROOM_ID } from "../shared/types";
 import { kv, rawKv, resetKv } from "./stubs/kv";
@@ -119,6 +119,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -299,6 +300,8 @@ describe("sync: failure keeps the old data", () => {
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe(WEBHOOK);
     expect(init?.method).toBe("POST");
+    expect(init?.redirect).toBe("error");
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
     const [body] = webhookBodies();
     expect(body?.content).toContain(error);
     expect(body?.allowed_mentions).toEqual({ parse: [] });
@@ -423,6 +426,45 @@ describe("sync: failure keeps the old data", () => {
     expect(output).toContain("TypeError");
     expect(output).not.toContain("discord.com");
     expect(output).not.toContain("SECRETTOKEN");
+  });
+
+  it("(e) a hanging webhook is aborted after ALERT_TIMEOUT_MS; sync still resolves", async () => {
+    vi.useFakeTimers();
+    // Node's AbortSignal.timeout ignores fake timers, so drive an equivalent
+    // signal from a faked setTimeout with the delay the code asks for.
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("timed out", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    let fetchStarted: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      fetchStarted = resolve;
+    });
+    fetchMock.mockImplementation((_url, init) => {
+      fetchStarted();
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      });
+    });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const pending = sync({ index: { blocks: [] }, files: [] }, NOW);
+    await started;
+    const init = fetchMock.mock.calls[0]?.[1];
+    const signal = init?.signal;
+
+    expect(timeout).toHaveBeenCalledWith(ALERT_TIMEOUT_MS);
+    expect(init?.redirect).toBe("error");
+    expect(signal).toBeInstanceOf(AbortSignal);
+    await vi.advanceTimersByTimeAsync(ALERT_TIMEOUT_MS - 1);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(signal?.aborted).toBe(true);
+    const result = await pending;
+    expect(result.ok).toBe(false);
+    expect((await readSync()).ok).toBe(false);
+    expect(JSON.stringify(logged.mock.calls)).toContain("TimeoutError");
   });
 
   it("(e) a webhook error status is logged by status only", async () => {
