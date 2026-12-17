@@ -480,10 +480,124 @@ describe("App: no free rooms", () => {
   it("at a picked time with nothing left today, says so", async () => {
     await openB3(busyAllMorning);
 
-    fireEvent.change(timeInput(), { target: { value: "18:30" } });
+    fireEvent.change(timeInput(), { target: { value: "16:20" } });
 
-    expect(screen.getByText("No rooms free at 18:30")).toBeTruthy();
+    expect(screen.getByText("No rooms free at 16:20")).toBeTruthy();
     expect(screen.getByText("Nothing frees up again today.")).toBeTruthy();
+  });
+});
+
+describe("App: campus closed", () => {
+  const closedCardTitle = (text: string) => screen.getByText(text);
+  const noRoomsUi = () => {
+    expect(screen.queryByRole("list", { name: "Free rooms" })).toBeNull();
+    expect(screen.queryByRole("list", { name: "Rooms free later" })).toBeNull();
+    expect(screen.queryByText("Free later")).toBeNull();
+    expect(screen.queryByText(/^No rooms free/)).toBeNull();
+    expect(screen.queryByText(/Nothing frees up again/)).toBeNull();
+  };
+
+  it("before opening (07:30 IST): closed card with 'See 09:30', heading and time input stay", async () => {
+    vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
+    await openB3();
+
+    expect(screen.getByRole("heading", { name: "Free now · 07:30" })).toBeTruthy();
+    expect(timeInput().value).toBe("07:30");
+    closedCardTitle("Campus is closed");
+    expect(screen.getByText("Lecture halls open at 09:30.")).toBeTruthy();
+    noRoomsUi();
+  });
+
+  it("'See 09:30' switches to the 09:30 list and shows Now", async () => {
+    vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
+    await openB3();
+
+    fireEvent.click(screen.getByRole("button", { name: "See 09:30" }));
+
+    expect(screen.getByRole("heading", { name: "Free at 09:30" })).toBeTruthy();
+    expect(timeInput().value).toBe("09:30");
+    expect(screen.queryByText("Campus is closed")).toBeNull();
+    expect(rowLabels()).toEqual([
+      "Free longest: B3-204, floor 2, free for the rest of the day",
+      "B3-205, floor 2, free until 11:30",
+      "B3-102, floor 1, free until 10:00",
+    ]);
+    expect(screen.getByRole("button", { name: "Now" })).toBeTruthy();
+  });
+
+  it("after close (17:00 IST): says closed at 16:30, back at 09:30, no button", async () => {
+    vi.setSystemTime(new Date("2026-12-17T11:30:00Z"));
+    await openB3();
+
+    expect(screen.getByRole("heading", { name: "Free now · 17:00" })).toBeTruthy();
+    closedCardTitle("Campus is closed");
+    expect(screen.getByText("Lecture halls closed at 16:30. Back at 09:30.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
+    noRoomsUi();
+  });
+
+  it("on Sunday at 11:52: closed all day, back Monday, no button", async () => {
+    vi.setSystemTime(new Date("2026-12-20T06:22:00Z"));
+    await openB3();
+
+    expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
+    closedCardTitle("Campus is closed");
+    expect(screen.getByText("Closed on Sundays. Back Monday at 09:30.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
+    noRoomsUi();
+  });
+
+  it("on Saturday at 11:52 the campus is open and lists rooms", async () => {
+    vi.setSystemTime(new Date("2026-12-19T06:22:00Z"));
+    await openB3();
+
+    expect(screen.queryByText("Campus is closed")).toBeNull();
+    expect(screen.getByRole("list", { name: "Free rooms" })).toBeTruthy();
+  });
+
+  it("picking a closed time says so with that time; picking an open time brings the rooms back", async () => {
+    await openB3();
+
+    fireEvent.change(timeInput(), { target: { value: "08:00" } });
+
+    expect(screen.getByRole("heading", { name: "Free at 08:00" })).toBeTruthy();
+    closedCardTitle("Campus closed at 08:00");
+    expect(screen.getByRole("button", { name: "See 09:30" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Now" })).toBeTruthy();
+    noRoomsUi();
+
+    fireEvent.change(timeInput(), { target: { value: "16:30" } });
+
+    closedCardTitle("Campus closed at 16:30");
+    expect(screen.getByText("Lecture halls closed at 16:30. Back at 09:30.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
+
+    fireEvent.change(timeInput(), { target: { value: "16:29" } });
+    expect(screen.queryByText(/^Campus closed/)).toBeNull();
+
+    fireEvent.change(timeInput(), { target: { value: "14:00" } });
+    expect(screen.queryByText(/^Campus closed/)).toBeNull();
+    expect(rowLabels()[0]).toBe("Free longest: B3-101, floor 1, free for the rest of the day");
+  });
+
+  it("Now returns from a picked closed time to the live (open) list", async () => {
+    await openB3();
+    fireEvent.change(timeInput(), { target: { value: "08:00" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Now" }));
+
+    expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
+    expect(screen.queryByText(/^Campus closed/)).toBeNull();
+    expect(rowLabels()[0]).toBe("Free longest: B3-204, floor 2, free for the rest of the day");
+  });
+
+  it("keeps the freshness banners and footer while closed", async () => {
+    vi.setSystemTime(new Date("2026-12-20T06:22:00Z"));
+    await openB3({ ...B3, updatedAt: "2026-12-09T06:22:00.000Z" });
+
+    closedCardTitle("Campus is closed");
+    expect(screen.getByRole("status", { name: /out of date/i })).toBeTruthy();
+    expect(screen.getByText(/^per timetable · updated/)).toBeTruthy();
   });
 });
 

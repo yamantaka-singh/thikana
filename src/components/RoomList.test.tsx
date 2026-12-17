@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { LazyMotion } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type FreeRoom, freeRooms, type LaterRoom, laterRooms, toMinutes } from "@/lib/freeRooms";
 import type { BlockFile } from "../../shared/types";
 import { CONFIG } from "../config";
-import { afterPageLoad, formatDuration, RoomList, RoomListSkeleton } from "./RoomList";
+import {
+  afterPageLoad,
+  CampusClosed,
+  formatDuration,
+  RoomList,
+  RoomListSkeleton,
+} from "./RoomList";
 
 const THURSDAY = 4;
 
@@ -398,6 +404,135 @@ const stubIdle = () => {
   vi.stubGlobal("cancelIdleCallback", (id: number) => window.clearTimeout(id));
   return idle;
 };
+
+describe("CampusClosed", () => {
+  const SUNDAY = 7;
+  const SATURDAY = 6;
+  const OPEN = toMinutes(CONFIG.campusOpen);
+
+  it("now mode before opening: says closed, when it opens, and offers 'See 09:30'", () => {
+    const onSeeOpen = vi.fn();
+    render(
+      <CampusClosed day={THURSDAY} at={toMinutes("07:30")} picked={false} onSeeOpen={onSeeOpen} />,
+    );
+
+    expect(screen.getByText("Campus is closed")).toBeTruthy();
+    expect(screen.getByText(`Lecture halls open at ${CONFIG.campusOpen}.`)).toBeTruthy();
+    const button = screen.getByRole("button", { name: `See ${CONFIG.campusOpen}` });
+    expect(onSeeOpen).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(onSeeOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("picked mode before opening: names the picked time and still offers 'See 09:30'", () => {
+    render(<CampusClosed day={THURSDAY} at={toMinutes("08:05")} picked onSeeOpen={() => {}} />);
+
+    expect(screen.getByText("Campus closed at 08:05")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "See 09:30" })).toBeTruthy();
+  });
+
+  it("after close on an open day: says when it closed and when it is back, no button", () => {
+    render(
+      <CampusClosed day={THURSDAY} at={toMinutes("17:00")} picked={false} onSeeOpen={() => {}} />,
+    );
+
+    expect(screen.getByText("Campus is closed")).toBeTruthy();
+    expect(
+      screen.getByText(
+        `Lecture halls closed at ${CONFIG.campusClose}. Back at ${CONFIG.campusOpen}.`,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("at exactly closing time it reads as after close", () => {
+    render(
+      <CampusClosed
+        day={THURSDAY}
+        at={toMinutes(CONFIG.campusClose)}
+        picked
+        onSeeOpen={() => {}}
+      />,
+    );
+
+    expect(screen.getByText("Campus closed at 16:30")).toBeTruthy();
+    expect(screen.getByText(/^Lecture halls closed at 16:30/)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("on Sunday: closed all day, back Monday, no button, even at 08:00", () => {
+    for (const hhmm of ["08:00", "11:00", "17:00"]) {
+      render(
+        <CampusClosed day={SUNDAY} at={toMinutes(hhmm)} picked={false} onSeeOpen={() => {}} />,
+      );
+
+      expect(screen.getByText("Campus is closed")).toBeTruthy();
+      expect(
+        screen.getByText(`Closed on Sundays. Back Monday at ${CONFIG.campusOpen}.`),
+      ).toBeTruthy();
+      expect(screen.queryByRole("button")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("after close on Saturday: back Monday, not 'tomorrow', because Sunday is closed", () => {
+    render(<CampusClosed day={SATURDAY} at={toMinutes("17:00")} picked onSeeOpen={() => {}} />);
+
+    expect(screen.getByText("Campus closed at 17:00")).toBeTruthy();
+    expect(
+      screen.getByText(
+        `Lecture halls closed at ${CONFIG.campusClose}. Back Monday at ${CONFIG.campusOpen}.`,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("the button hands the opening minute to the caller via onSeeOpen", () => {
+    const onSeeOpen = vi.fn();
+    render(<CampusClosed day={THURSDAY} at={OPEN - 1} picked onSeeOpen={onSeeOpen} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "See 09:30" }));
+
+    expect(onSeeOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the hours and days from CONFIG, not from the copy", () => {
+    const saved = { open: CONFIG.campusOpen, close: CONFIG.campusClose, days: CONFIG.closedDays };
+    try {
+      CONFIG.campusOpen = "08:00";
+      CONFIG.campusClose = "15:00";
+      CONFIG.closedDays = [6, 7];
+      render(
+        <CampusClosed day={THURSDAY} at={toMinutes("07:00")} picked={false} onSeeOpen={() => {}} />,
+      );
+      expect(screen.getByText("Lecture halls open at 08:00.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "See 08:00" })).toBeTruthy();
+      cleanup();
+
+      render(<CampusClosed day={5} at={toMinutes("16:00")} picked={false} onSeeOpen={() => {}} />);
+      expect(screen.getByText("Lecture halls closed at 15:00. Back Monday at 08:00.")).toBeTruthy();
+      cleanup();
+
+      render(<CampusClosed day={6} at={toMinutes("11:00")} picked={false} onSeeOpen={() => {}} />);
+      expect(screen.getByText("Closed on Saturdays. Back Monday at 08:00.")).toBeTruthy();
+    } finally {
+      CONFIG.campusOpen = saved.open;
+      CONFIG.campusClose = saved.close;
+      CONFIG.closedDays = saved.days;
+    }
+  });
+
+  it("uses the empty card's look and tabular numerals", () => {
+    const { container } = render(
+      <CampusClosed day={THURSDAY} at={toMinutes("07:30")} picked={false} onSeeOpen={() => {}} />,
+    );
+
+    const card = container.firstElementChild as HTMLElement;
+    expect(card.className).toContain("rounded-lg");
+    expect(card.className).toContain("border-border");
+    expect(card.className).toContain("tabular-nums");
+    expect(within(card).getByText("Campus is closed").className).toContain("font-serif");
+  });
+});
 
 describe("afterPageLoad", () => {
   afterEach(() => {

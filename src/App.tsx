@@ -3,9 +3,23 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom";
 import { BlockPicker } from "@/components/BlockPicker";
 import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
-import { afterPageLoad, RoomList, RoomListSkeleton, SkeletonBar } from "@/components/RoomList";
+import {
+  afterPageLoad,
+  CampusClosed,
+  RoomList,
+  RoomListSkeleton,
+  SkeletonBar,
+} from "@/components/RoomList";
 import { Button } from "@/components/ui/button";
-import { campusNow, freeRooms, laterRooms, nextFreeAt, toHHMM, toMinutes } from "@/lib/freeRooms";
+import {
+  campusNow,
+  freeRooms,
+  isCampusOpen,
+  laterRooms,
+  nextFreeAt,
+  toHHMM,
+  toMinutes,
+} from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
 import { BLOCK_ID, type BlockFile, type BlockIndex, ROOM_ID } from "../shared/types";
 import { CONFIG } from "./config";
@@ -503,7 +517,22 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
         </div>
       </div>
 
-      <RoomList rooms={rooms} later={later} at={at} picked={picked !== null} nextFree={nextFree} />
+      {isCampusOpen(campus.day, at) ? (
+        <RoomList
+          rooms={rooms}
+          later={later}
+          at={at}
+          picked={picked !== null}
+          nextFree={nextFree}
+        />
+      ) : (
+        <CampusClosed
+          day={campus.day}
+          at={at}
+          picked={picked !== null}
+          onSeeOpen={() => setPicked(toMinutes(CONFIG.campusOpen))}
+        />
+      )}
 
       <FreshnessFooter updatedAt={file.updatedAt} now={now} />
     </section>

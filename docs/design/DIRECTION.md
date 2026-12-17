@@ -66,6 +66,11 @@ Free rooms come first. Every other room sits below them, muted, so a student can
 - **When it frees:** the first class end where the free list would show the room. Back-to-back classes merge and gaps under 15 minutes are skipped, the same rule as the free list. Before close, the two lists together hold every room exactly once.
 - **Accessible name:** "B3-204, floor 2, free at 12:50 until 15:00" (or "…, free at 12:50 for the rest of the day", "…, not free again today").
 
+## Campus closed
+Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the screen never lists rooms as free. One card in the empty card's look (clay dash, serif title, muted body, tabular numerals) replaces the free list, the empty card and "Free later". The heading, time input and Now button stay, so the student can pick an open time.
+- **Title:** "Campus is closed" while following the clock, "Campus closed at HH:MM" at a picked time.
+- **Body:** before opening, "Lecture halls open at 09:30." plus an outline "See 09:30" button that picks the opening time. After close, "Lecture halls closed at 16:30. Back at 09:30." (or "Back Monday at 09:30." when tomorrow is closed). On Sunday, "Closed on Sundays. Back Monday at 09:30." No button after close or on Sunday: there is nothing to plan.
+
 ## Component states
 - **Rest:** card surface, hairline border, ink label.
 - **Hover** (pointer devices only): muted surface, `border-strong`.

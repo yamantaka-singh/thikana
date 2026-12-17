@@ -76,6 +76,19 @@ function assertTime(t: number): void {
   }
 }
 
+/**
+ * The one definition of "campus open": `day` is not in `CONFIG.closedDays` and `t`
+ * (minutes since midnight) is in [`campusOpen`, `campusClose`). `freeRooms`,
+ * `laterRooms` and `nextFreeAt` all return nothing when this is false, so a closed
+ * campus is never read as free rooms. Throws RangeError on an invalid `day` or `t`.
+ */
+export function isCampusOpen(day: number, t: number): boolean {
+  assertDay(day);
+  assertTime(t);
+  if (CONFIG.closedDays.includes(day)) return false;
+  return toMinutes(CONFIG.campusOpen) <= t && t < toMinutes(CONFIG.campusClose);
+}
+
 type Interval = { start: number; end: number };
 
 /** Each room's classes on `day`, in minutes, parsed once per call. */
@@ -111,13 +124,12 @@ const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id 
 
 /**
  * Rooms free at minute `t` on `day`, per PRD §6.4, free-until capped at campus close.
- * Sorted free-until desc, then id asc. Callers must pass `t` in [0,1440).
+ * Empty outside campus hours (`isCampusOpen`). Sorted free-until desc, then id asc.
+ * Callers must pass `t` in [0,1440).
  */
 export function freeRooms(file: BlockFile, day: number, t: number): FreeRoom[] {
-  assertDay(day);
-  assertTime(t);
+  if (!isCampusOpen(day, t)) return [];
   const close = toMinutes(CONFIG.campusClose);
-  if (t >= close) return [];
 
   const byRoom = intervalsByRoom(file, day);
   const rows: (FreeRoom & { until: number })[] = [];
@@ -150,14 +162,13 @@ export type LaterRoom = { id: string; floor: number } & (
  * fewer than `CONFIG.minFreeMinutes`), each with its next real gap: the first class
  * end after `t` at which `freeRooms` would list the room. Back-to-back and overlapping
  * classes merge (an end inside another class is still busy) and short gaps are
- * skipped. Before close the two lists split the rooms exactly. Sorted free-at asc
- * (rooms not free again today last), then id asc. Callers must pass `t` in [0,1440).
+ * skipped. Within campus hours the two lists split the rooms exactly. Sorted free-at asc
+ * (rooms not free again today last), then id asc. Empty outside campus hours
+ * (`isCampusOpen`). Callers must pass `t` in [0,1440).
  */
 export function laterRooms(file: BlockFile, day: number, t: number): LaterRoom[] {
-  assertDay(day);
-  assertTime(t);
+  if (!isCampusOpen(day, t)) return [];
   const close = toMinutes(CONFIG.campusClose);
-  if (t >= close) return [];
 
   const byRoom = intervalsByRoom(file, day);
   const rows: { row: LaterRoom; at: number }[] = [];
@@ -207,12 +218,12 @@ function nextGap(
 
 /**
  * Earliest class end after `t` at which at least one room is listed as free,
- * in minutes since midnight, or null if that never happens today.
+ * in minutes since midnight, or null if that never happens today or the campus is
+ * closed at `t` (`isCampusOpen`).
  * Reuses `freeRooms` so there is one definition of "free".
  */
 export function nextFreeAt(file: BlockFile, day: number, t: number): number | null {
-  assertDay(day);
-  assertTime(t);
+  if (!isCampusOpen(day, t)) return null;
   const ends = new Set<number>();
   for (const b of file.busy) {
     if (b.day !== day) continue;

@@ -1,6 +1,9 @@
 import { AnimatePresence, m, useIsPresent } from "motion/react";
+import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
 import { type FreeRoom, type LaterRoom, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
+import { CONFIG } from "../config";
 
 // One geometry for real rows and skeleton rows, so loading never shifts the page.
 // 72 px: a 24 px serif id line over a 22 px floor line, with 13 px above and below.
@@ -335,12 +338,21 @@ export function afterPageLoad(task: () => void): () => void {
   return () => cancelStep();
 }
 
+/** The card for "nothing to list": hairline clay dash, serif title, muted body. */
+function EmptyCard({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-5 py-8 tabular-nums">
+      <span aria-hidden="true" className="mb-2 h-px w-8 bg-primary" />
+      <p className="font-serif text-display-sm">{title}</p>
+      {children}
+    </div>
+  );
+}
+
 function NoRooms({ at, picked, nextFree }: Omit<RoomListProps, "rooms" | "later">) {
   const title = picked ? `No rooms free at ${toHHMM(at)}` : "No rooms free right now";
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-5 py-8">
-      <span aria-hidden="true" className="mb-2 h-px w-8 bg-primary" />
-      <p className="font-serif text-display-sm">{title}</p>
+    <EmptyCard title={title}>
       {nextFree === null ? (
         <p className="max-w-[36ch] text-muted-foreground">Nothing frees up again today.</p>
       ) : (
@@ -352,7 +364,75 @@ function NoRooms({ at, picked, nextFree }: Omit<RoomListProps, "rooms" | "later"
           .
         </p>
       )}
-    </div>
+    </EmptyCard>
+  );
+}
+
+// Weekday names, numbered like `campusNow` (1 = Monday).
+const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** The name of the day, 1 = Monday. */
+const dayName = (day: number) => DAY_NAMES[day - 1] ?? "";
+
+/** The next day after `day` that is not in `CONFIG.closedDays`, or null if every day is closed. */
+function nextOpenDay(day: number): number | null {
+  for (let step = 1; step <= DAY_NAMES.length; step++) {
+    const candidate = ((day - 1 + step) % DAY_NAMES.length) + 1;
+    if (!CONFIG.closedDays.includes(candidate)) return candidate;
+  }
+  return null;
+}
+
+/**
+ * "Back at 09:30" after close when tomorrow is open; "Back Monday at 09:30" when the
+ * next open day is later, or when today is a closed day (the day is then the news).
+ */
+function backAt(day: number): string {
+  const next = nextOpenDay(day);
+  if (next === null) return "";
+  const tomorrow = (day % DAY_NAMES.length) + 1;
+  const tomorrowOpen = !CONFIG.closedDays.includes(day) && next === tomorrow;
+  return tomorrowOpen
+    ? `Back at ${CONFIG.campusOpen}.`
+    : `Back ${dayName(next)} at ${CONFIG.campusOpen}.`;
+}
+
+type CampusClosedProps = {
+  /** The campus-local day (1 = Monday) the time belongs to. */
+  day: number;
+  /** The minute of the day shown; the campus is closed at it. */
+  at: number;
+  /** True when the user picked a time; false while following the clock. */
+  picked: boolean;
+  /** Called by the "See 09:30" button: the caller shows the list at `CONFIG.campusOpen`. */
+  onSeeOpen: () => void;
+};
+
+/**
+ * The closed state (DIRECTION.md § Campus closed): one card in the empty card's look
+ * that replaces the list, the empty card and "Free later". Three bodies: a closed day,
+ * before opening (plus a "See 09:30" button so an early student can plan), after close.
+ * Every time and day name comes from `CONFIG`.
+ */
+export function CampusClosed({ day, at, picked, onSeeOpen }: CampusClosedProps) {
+  const title = picked ? `Campus closed at ${toHHMM(at)}` : "Campus is closed";
+  const closedDay = CONFIG.closedDays.includes(day);
+  const beforeOpening = !closedDay && at < toMinutes(CONFIG.campusOpen);
+  const back = backAt(day);
+  const body = closedDay
+    ? `Closed on ${dayName(day)}s. ${back}`.trim()
+    : beforeOpening
+      ? `Lecture halls open at ${CONFIG.campusOpen}.`
+      : `Lecture halls closed at ${CONFIG.campusClose}. ${back}`.trim();
+  return (
+    <EmptyCard title={title}>
+      <p className="max-w-[36ch] text-muted-foreground">{body}</p>
+      {beforeOpening && (
+        <Button variant="outline" onClick={onSeeOpen} className="mt-4 self-start tabular-nums">
+          See {CONFIG.campusOpen}
+        </Button>
+      )}
+    </EmptyCard>
   );
 }
 

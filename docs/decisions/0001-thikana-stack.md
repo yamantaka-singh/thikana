@@ -17,7 +17,7 @@ Date: 2026-12-17 | Tier: L | Profile: own
   - `shared/schema.ts` (server only): strict Zod `BlockIndexSchema`, `BlockFileSchema`, typed against the TS types.
   - KV keys: `blocks` → `BlockIndex` JSON; `block:<id>` → `BlockFile` JSON; `sync` → `{ ok, at, error? }`.
   - HTTP: `GET /api/blocks` → 200 `BlockIndex` or 503 when `blocks` missing. `GET /api/blocks/:id` → 200 `BlockFile` or 404 when id unknown/invalid. 200 carries `Cache-Control: public, max-age=300, stale-while-revalidate=86400`; 404/503 carry `no-store`. Routes return the stored JSON unchanged (`void/kv` decodes on read, so the route re-serialises it with `JSON.stringify`; Task 0 finding).
-  - Client: `localStorage["thikana:block"]`; URL `?block=<id>`; `src/config.ts` exports `CONFIG = { campusClose: "18:00", examWeeks: [], minFreeMinutes: 15, staleDays: 7 }`.
+  - Client: `localStorage["thikana:block"]`; URL `?block=<id>`; `src/config.ts` exports `CONFIG = { campusOpen: "09:30", campusClose: "16:30", closedDays: [7], examWeeks: [], minFreeMinutes: 15, staleDays: 7 }` (hours and "closed on Sundays" as stated by the user; `closedDays` is numbered 1 = Mon … 7 = Sun).
   - Secrets: `ALERT_WEBHOOK_URL` via `defineEnv`. `IT_FEED_URL`/`IT_FEED_TOKEN` added in M3. Only `VITE_` var: `VITE_CF_BEACON_TOKEN` (public by design).
 - **Untrusted input**
   - `:id` route param: must match `BLOCK_ID` before building key `block:<id>`, else 404; never echoed; no input reaches a key outside `block:`.
@@ -30,7 +30,7 @@ Date: 2026-12-17 | Tier: L | Profile: own
   - Never synced → 503 → UI "No timetable yet". Sync fails → old keys kept, `sync {ok:false}`, webhook POST `{content}` (error ≤ 500 chars, never a token; feed status null for fixtures); webhook unset/failing → logged, sync record still written.
   - Write order on success: all `block:<id>`, then `blocks`, then `sync`.
   - KV eventual consistency (~60 s) accepted. Orphan `block:<id>` for dropped blocks accepted until M3.
-  - Client offline, no cache → "Can't reach Thikana. Check your connection." + Retry. Stored block missing from index → picker. Data > 7 days → banner. Foreign TZ → `Intl` with `Asia/Kolkata`. Past `campusClose` → "Nothing frees up again today".
+  - Client offline, no cache → "Can't reach Thikana. Check your connection." + Retry. Stored block missing from index → picker. Data > 7 days → banner. Foreign TZ → `Intl` with `Asia/Kolkata`. Outside `campusOpen`–`campusClose` or on a `closedDays` day → "Campus is closed" card instead of any room list (one `isCampusOpen` predicate; free-until stays capped at `campusClose`). A picked time with rooms busy for the rest of the day inside hours → "Nothing frees up again today".
   - No database, router, state/date/query library. Two read-only routes, one cron, one screen with two states. Not built now: real importer, `IT_FEED_*`, HSTS (zone setting at deploy), dark mode, deploy job.
 
 ## Task 0 findings (filled by Task 0)
