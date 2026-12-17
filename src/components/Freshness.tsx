@@ -1,0 +1,59 @@
+import { CalendarClock, History } from "lucide-react";
+import { type ReactNode, useId } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { campusNow } from "@/lib/freeRooms";
+import { inExamWeek, isStale, updatedLabel } from "@/lib/freshness";
+
+export type ExamWeeks = readonly { from: string; to: string }[];
+
+type FreshnessBannersProps = {
+  /** ISO time of the data being shown. */
+  updatedAt: string;
+  /** Exam-week ranges: the index's own, else CONFIG's. */
+  examWeeks: ExamWeeks;
+  now: Date;
+};
+
+/** Calm notices above the list: data is old, or it is exam week. Renders nothing otherwise. */
+export function FreshnessBanners({ updatedAt, examWeeks, now }: FreshnessBannersProps) {
+  const stale = isStale(updatedAt, now);
+  const exam = inExamWeek(campusNow(now).isoDate, examWeeks);
+  if (!stale && !exam) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      {stale && (
+        <Banner icon={<History aria-hidden="true" />} title="This timetable may be out of date">
+          The last update was {updatedLabel(updatedAt, now)}. Rooms may have changed since, so check
+          the door before you settle in.
+        </Banner>
+      )}
+      {exam && (
+        <Banner icon={<CalendarClock aria-hidden="true" />} title="It’s exam week">
+          Thikana shows the regular timetable, which may not match exam seating.
+        </Banner>
+      )}
+    </div>
+  );
+}
+
+type BannerProps = { icon: ReactNode; title: string; children: ReactNode };
+
+function Banner({ icon, title, children }: BannerProps) {
+  const titleId = useId();
+  return (
+    <Alert role="status" aria-labelledby={titleId}>
+      {icon}
+      <AlertTitle id={titleId}>{title}</AlertTitle>
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
+  );
+}
+
+/** The quiet provenance line under the list. Never moves, never animates. */
+export function FreshnessFooter({ updatedAt, now }: { updatedAt: string; now: Date }) {
+  return (
+    <footer className="text-muted-foreground text-sm">
+      {`per timetable · updated ${updatedLabel(updatedAt, now)}`}
+    </footer>
+  );
+}

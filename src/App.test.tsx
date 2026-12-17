@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BlockFile, BlockIndex } from "../shared/types";
 import { App } from "./App";
+import { CONFIG } from "./config";
 
 const STORAGE_KEY = "thikana:block";
 const IDS = [
@@ -27,7 +28,9 @@ const INDEX: BlockIndex = {
   updatedAt: "2026-12-17T02:00:00.000Z",
   blocks: IDS.map((id) => ({ id, name: `Block ${id}` })),
 };
-const ERROR_TEXT = "Can't reach Thikana. Check your connection.";
+const ERROR_TEXT = "Can’t reach Thikana. Check your connection.";
+/** Thursday 11:52 in Asia/Kolkata. */
+const NOW = new Date("2026-12-17T06:22:00Z");
 
 function blockFile(id: string, roomCount = 3): BlockFile {
   return {
@@ -71,6 +74,9 @@ function blockButtons() {
 }
 
 beforeEach(() => {
+  // Only the clock is fake by default; Testing Library's waits keep real timers.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
   window.localStorage.clear();
   window.history.replaceState(null, "", "/");
 });
@@ -78,6 +84,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("App: block resolution", () => {
@@ -266,5 +273,247 @@ describe("App: document structure", () => {
     await waitFor(() => expect(screen.getAllByRole("main")).toHaveLength(1));
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Thikana");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// T5: free rooms, time picker, freshness
+// ---------------------------------------------------------------------------
+
+/** B3's lecture halls with the fixture's Thursday timetable. */
+const B3: BlockFile = {
+  block: "B3",
+  updatedAt: INDEX.updatedAt,
+  rooms: [
+    { id: "B3-101", floor: 1 },
+    { id: "B3-102", floor: 1 },
+    { id: "B3-204", floor: 2 },
+    { id: "B3-205", floor: 2 },
+  ],
+  busy: [
+    { room: "B3-101", day: 4, start: "09:00", end: "09:50" },
+    { room: "B3-101", day: 4, start: "13:00", end: "13:50" },
+    { room: "B3-102", day: 4, start: "10:00", end: "11:00" },
+    { room: "B3-102", day: 4, start: "11:00", end: "11:50" },
+    { room: "B3-102", day: 4, start: "14:40", end: "15:30" },
+    { room: "B3-205", day: 4, start: "11:30", end: "12:20" },
+    { room: "B3-205", day: 4, start: "15:00", end: "15:50" },
+  ],
+};
+
+/** Opens B3 (stored) with `file` as its block file and `index` as the index. */
+async function openB3(file: BlockFile = B3, index: BlockIndex = INDEX) {
+  window.localStorage.setItem(STORAGE_KEY, "B3");
+  mockFetch({ index: () => json(index), block: () => json(file) });
+  render(<App />);
+  await screen.findByRole("heading", { name: "Block B3" });
+}
+
+const rowLabels = () =>
+  within(screen.getByRole("list", { name: "Free rooms" }))
+    .getAllByRole("listitem")
+    .map((li) => li.getAttribute("aria-label"));
+
+const timeInput = () => screen.getByLabelText<HTMLInputElement>("Check another time");
+
+describe("App: free rooms now", () => {
+  it("lists B3's free rooms at 11:52 IST, best first, under 'Free now · 11:52'", async () => {
+    await openB3();
+
+    expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
+    expect(rowLabels()).toEqual([
+      "B3-204, floor 2, free for the rest of the day",
+      "B3-102, floor 1, free until 14:40",
+      "B3-101, floor 1, free until 13:00",
+    ]);
+    expect(timeInput().value).toBe("11:52");
+    expect(screen.queryByRole("button", { name: "Now" })).toBeNull();
+  });
+
+  it("changing the time to 14:00 re-lists the rooms for 14:00 and shows Now", async () => {
+    await openB3();
+
+    fireEvent.change(timeInput(), { target: { value: "14:00" } });
+
+    expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
+    expect(rowLabels()).toEqual([
+      "B3-101, floor 1, free for the rest of the day",
+      "B3-204, floor 2, free for the rest of the day",
+      "B3-205, floor 2, free until 15:00",
+      "B3-102, floor 1, free until 14:40",
+    ]);
+    expect(screen.getByRole("button", { name: "Now" })).toBeTruthy();
+  });
+
+  it("ignores an empty or partial time and keeps the last good one", async () => {
+    await openB3();
+    fireEvent.change(timeInput(), { target: { value: "14:00" } });
+
+    fireEvent.change(timeInput(), { target: { value: "" } });
+
+    expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
+    expect(timeInput().value).toBe("14:00");
+  });
+
+  it("Now returns to the current time, hides itself and puts focus on the time input", async () => {
+    await openB3();
+    fireEvent.change(timeInput(), { target: { value: "14:00" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Now" }));
+
+    expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
+    expect(rowLabels()[0]).toBe("B3-204, floor 2, free for the rest of the day");
+    expect(timeInput().value).toBe("11:52");
+    expect(screen.queryByRole("button", { name: "Now" })).toBeNull();
+    expect(document.activeElement).toBe(timeInput());
+  });
+
+  it("refreshes 'Free now' every 30 s with one interval, cleared on unmount", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(NOW);
+    await openB3();
+    expect(vi.getTimerCount()).toBe(1);
+
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(30_000));
+    expect(screen.getByRole("heading", { name: "Free now · 11:53" })).toBeTruthy();
+    expect(timeInput().value).toBe("11:53");
+
+    cleanup();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("App: no free rooms", () => {
+  const busyAllMorning: BlockFile = {
+    ...B3,
+    rooms: [{ id: "B3-101", floor: 1 }],
+    busy: [{ room: "B3-101", day: 4, start: "11:00", end: "12:30" }],
+  };
+
+  it("says no rooms are free right now and when the next one frees", async () => {
+    await openB3(busyAllMorning);
+
+    expect(screen.queryByRole("list", { name: "Free rooms" })).toBeNull();
+    expect(screen.getByText("No rooms free right now")).toBeTruthy();
+    expect(screen.getByText(/^Next room frees at/).textContent).toBe("Next room frees at 12:30.");
+  });
+
+  it("at a picked time with nothing left today, says so", async () => {
+    await openB3(busyAllMorning);
+
+    fireEvent.change(timeInput(), { target: { value: "18:30" } });
+
+    expect(screen.getByText("No rooms free at 18:30")).toBeTruthy();
+    expect(screen.getByText("Nothing frees up again today.")).toBeTruthy();
+  });
+});
+
+describe("App: freshness", () => {
+  it("shows the footer with the block file's age", async () => {
+    await openB3();
+
+    expect(screen.getByText("per timetable · updated 4 hours ago")).toBeTruthy();
+    expect(screen.queryByRole("status", { name: /out of date/i })).toBeNull();
+    expect(screen.queryByRole("status", { name: /exam/i })).toBeNull();
+  });
+
+  it("shows the stale banner when the data is 8 days old", async () => {
+    await openB3({ ...B3, updatedAt: "2026-12-09T06:22:00.000Z" });
+
+    const banner = screen.getByRole("status", { name: /out of date/i });
+    expect(banner.textContent).toContain("8 days ago");
+    expect(screen.getByText("per timetable · updated 8 days ago")).toBeTruthy();
+  });
+
+  it("shows the exam banner when today is in CONFIG.examWeeks", async () => {
+    const saved = CONFIG.examWeeks;
+    CONFIG.examWeeks = [{ from: "2026-12-14", to: "2026-12-19" }];
+    try {
+      await openB3();
+      const banner = screen.getByRole("status", { name: /exam/i });
+      expect(banner.textContent).toContain("exam seating");
+    } finally {
+      CONFIG.examWeeks = saved;
+    }
+  });
+
+  it("index.examWeeks wins over CONFIG.examWeeks", async () => {
+    await openB3(B3, { ...INDEX, examWeeks: [{ from: "2026-12-17", to: "2026-12-17" }] });
+    expect(screen.getByRole("status", { name: /exam/i })).toBeTruthy();
+
+    cleanup();
+    const saved = CONFIG.examWeeks;
+    CONFIG.examWeeks = [{ from: "2026-12-14", to: "2026-12-19" }];
+    try {
+      await openB3(B3, { ...INDEX, examWeeks: [{ from: "2027-01-04", to: "2027-01-09" }] });
+      expect(screen.queryByRole("status", { name: /exam/i })).toBeNull();
+    } finally {
+      CONFIG.examWeeks = saved;
+    }
+  });
+
+  it("an index with malformed examWeeks counts as malformed", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    mockFetch({ index: () => json({ ...INDEX, examWeeks: [{ from: "soon", to: 3 }] }) });
+    render(<App />);
+
+    expect((await screen.findByRole("alert")).textContent).toContain(ERROR_TEXT);
+  });
+
+  it("a block file with a malformed time counts as malformed instead of crashing", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    mockFetch({
+      block: () => json({ ...B3, busy: [{ room: "B3-101", day: 4, start: "9am", end: "10:00" }] }),
+    });
+    render(<App />);
+
+    expect((await screen.findByRole("alert")).textContent).toContain(ERROR_TEXT);
+  });
+});
+
+describe("App: loading and focus", () => {
+  it("while the block file loads, shows room-row skeletons and no list", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    let release: (r: Response) => void = () => {};
+    mockFetch({ block: () => new Promise<Response>((resolve) => (release = resolve)) });
+    const { container } = render(<App />);
+
+    await waitFor(() =>
+      expect(container.querySelectorAll("[data-skeleton-row]").length).toBeGreaterThan(0),
+    );
+    expect(screen.getByText("Loading timetable")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Free rooms" })).toBeNull();
+
+    release(json(B3));
+    expect(await screen.findByRole("list", { name: "Free rooms" })).toBeTruthy();
+    expect(container.querySelectorAll("[data-skeleton-row]")).toHaveLength(0);
+  });
+
+  it("picking a block moves focus to the block heading", async () => {
+    mockFetch({ block: () => json(B3) });
+    render(<App />);
+    await pickerHeading();
+
+    fireEvent.click(screen.getByRole("button", { name: "Block B3" }));
+
+    const heading = await screen.findByRole("heading", { name: "Block B3" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it("Change block moves focus to the picker heading", async () => {
+    await openB3();
+
+    fireEvent.click(screen.getByRole("button", { name: /change block/i }));
+
+    const heading = await pickerHeading();
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it("does not steal focus on first load", async () => {
+    await openB3();
+    expect(document.activeElement).toBe(document.body);
   });
 });

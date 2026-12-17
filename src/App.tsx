@@ -1,13 +1,23 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { BlockPicker } from "@/components/BlockPicker";
+import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
+import { RoomList, RoomListSkeleton, SkeletonBar } from "@/components/RoomList";
 import { Button } from "@/components/ui/button";
+import { campusNow, freeRooms, nextFreeAt, toHHMM, toMinutes } from "@/lib/freeRooms";
 import { cn } from "@/lib/utils";
-import { BLOCK_ID, type BlockFile, type BlockIndex } from "../shared/types";
+import { BLOCK_ID, type BlockFile, type BlockIndex, ROOM_ID } from "../shared/types";
+import { CONFIG } from "./config";
 
 const STORAGE_KEY = "thikana:block";
 const BLOCK_PARAM = "block";
 const MAX_BLOCKS = 64;
 const MAX_NAME_LENGTH = 64;
+const MAX_EXAM_WEEKS = 52;
+const MAX_ROOMS = 500;
+const MAX_BUSY = 20_000;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** "Now" mode re-reads the clock this often (DESIGN Q8). */
+const REFRESH_MS = 30_000;
 
 // ---------------------------------------------------------------------------
 // Data: fetch, shape checks, block memory. Our own API is trusted (ADR 0001),
@@ -34,8 +44,34 @@ function isBlockIndex(v: unknown): v is BlockIndex {
         typeof b.name === "string" &&
         b.name.length > 0 &&
         b.name.length <= MAX_NAME_LENGTH,
+    ) &&
+    (v.examWeeks === undefined || isExamWeeks(v.examWeeks))
+  );
+}
+
+function isExamWeeks(v: unknown): v is ExamWeeks {
+  return (
+    Array.isArray(v) &&
+    v.length <= MAX_EXAM_WEEKS &&
+    v.every(
+      (w) =>
+        isRecord(w) &&
+        typeof w.from === "string" &&
+        ISO_DATE.test(w.from) &&
+        typeof w.to === "string" &&
+        ISO_DATE.test(w.to),
     )
   );
+}
+
+/** Minutes for a strict `HH:MM`, else null. One definition of a time: `toMinutes`'s. */
+function parseHHMM(v: unknown): number | null {
+  if (typeof v !== "string") return null;
+  try {
+    return toMinutes(v);
+  } catch {
+    return null;
+  }
 }
 
 function isBlockFile(v: unknown, id: string): v is BlockFile {
@@ -44,15 +80,23 @@ function isBlockFile(v: unknown, id: string): v is BlockFile {
     v.block === id &&
     typeof v.updatedAt === "string" &&
     Array.isArray(v.rooms) &&
-    v.rooms.every((r) => isRecord(r) && typeof r.id === "string" && typeof r.floor === "number") &&
+    v.rooms.length <= MAX_ROOMS &&
+    v.rooms.every(
+      (r) =>
+        isRecord(r) && typeof r.id === "string" && ROOM_ID.test(r.id) && Number.isInteger(r.floor),
+    ) &&
     Array.isArray(v.busy) &&
+    v.busy.length <= MAX_BUSY &&
+    // The room list parses these times on every render, so a bad one must stop here.
     v.busy.every(
       (e) =>
         isRecord(e) &&
         typeof e.room === "string" &&
-        typeof e.day === "number" &&
-        typeof e.start === "string" &&
-        typeof e.end === "string",
+        Number.isInteger(e.day) &&
+        Number(e.day) >= 1 &&
+        Number(e.day) <= 7 &&
+        parseHHMM(e.start) !== null &&
+        parseHHMM(e.end) !== null,
     )
   );
 }
@@ -138,10 +182,30 @@ type Screen =
 const blockName = (index: BlockIndex, id: string) =>
   index.blocks.find((b) => b.id === id)?.name ?? id;
 
+/** The feed's exam weeks when it sends them, else the configured ones (FR-7). */
+const examWeeksOf = (index: BlockIndex): ExamWeeks => index.examWeeks ?? CONFIG.examWeeks;
+
 export function App() {
   const [screen, setScreen] = useState<Screen>({ kind: "loading", index: null, blockId: null });
   // Each load takes a ticket; answers to an older ticket are ignored.
   const ticket = useRef(0);
+  // After the user picks or changes a block, the next screen's heading takes focus,
+  // so keyboard and screen-reader users land where the content is. Never on first load.
+  const focusNext = useRef<"block" | "picker" | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const kind = screen.kind;
+
+  useEffect(() => {
+    const target = focusNext.current;
+    if (target === null || kind === "loading") return;
+    focusNext.current = null;
+    if (kind !== target) return;
+    // The first h2 is the screen heading; BlockPicker's has no tabIndex of its own.
+    const heading = mainRef.current?.querySelector("h2");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus();
+  }, [kind]);
 
   const loadBlock = useCallback(async (index: BlockIndex, id: string) => {
     const mine = ++ticket.current;
@@ -188,6 +252,7 @@ export function App() {
   }, [loadAll]);
 
   const pick = (index: BlockIndex, id: string) => {
+    focusNext.current = "block";
     storeBlock(id);
     setBlockParam(id);
     void loadBlock(index, id);
@@ -195,6 +260,7 @@ export function App() {
 
   const changeBlock = (index: BlockIndex, currentId: string) => {
     ticket.current++;
+    focusNext.current = "picker";
     setBlockParam(null);
     setScreen({ kind: "picker", index, currentId });
   };
@@ -231,10 +297,10 @@ export function App() {
         )}
       </header>
 
-      <main aria-busy={screen.kind === "loading"} className="flex-1 pt-10 pb-16">
+      <main ref={mainRef} aria-busy={screen.kind === "loading"} className="flex-1 pt-10 pb-16">
         {screen.kind === "loading" &&
           (screen.blockId || (!screen.index && hasBlockHint()) ? (
-            <BlockSkeleton />
+            <BlockSkeleton index={screen.index} />
           ) : (
             <PickerSkeleton />
           ))}
@@ -246,7 +312,7 @@ export function App() {
         {screen.kind === "error" && (
           <StatePanel
             role="alert"
-            title="Can't reach Thikana. Check your connection."
+            title="Can’t reach Thikana. Check your connection."
             action={<Button onClick={retry}>Retry</Button>}
           />
         )}
@@ -258,7 +324,11 @@ export function App() {
           />
         )}
         {screen.kind === "block" && (
-          <BlockSummary name={blockName(screen.index, screen.file.block)} file={screen.file} />
+          <BlockScreen
+            name={blockName(screen.index, screen.file.block)}
+            file={screen.file}
+            examWeeks={examWeeksOf(screen.index)}
+          />
         )}
       </main>
     </div>
@@ -288,39 +358,107 @@ function StatePanel({ role, title, children, action }: StatePanelProps) {
   );
 }
 
-/** Placeholder for the list area until T5's room list replaces it. */
-function BlockSummary({ name, file }: { name: string; file: BlockFile }) {
+/** The clock, re-read every `intervalMs` by one interval that is cleared on unmount. */
+function useNow(intervalMs: number): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), intervalMs);
+    return () => window.clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
+
+type BlockScreenProps = { name: string; file: BlockFile; examWeeks: ExamWeeks };
+
+/** The everyday screen: which rooms in this block are free now, or at a picked time. */
+function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
+  const now = useNow(REFRESH_MS);
+  // null follows the clock ("now" mode); a number is a picked minute of today.
+  const [picked, setPicked] = useState<number | null>(null);
+  const timeInput = useRef<HTMLInputElement>(null);
+
+  // The day is always today on campus (IST), whatever the phone's own zone.
+  const campus = campusNow(now);
+  const at = picked ?? campus.minutes;
+  const time = toHHMM(at);
+  const rooms = freeRooms(file, campus.day, at);
+  const nextFree = rooms.length === 0 ? nextFreeAt(file, campus.day, at) : null;
   const count = file.rooms.length;
+
+  const resetToNow = () => {
+    setPicked(null);
+    // The Now button hides itself, so hand focus to the control it belongs with.
+    timeInput.current?.focus();
+  };
+
   return (
     <section aria-labelledby="block-heading" className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <h2 id="block-heading" className="font-serif text-display-xl">
+        <h2 id="block-heading" tabIndex={-1} className="font-serif text-display-xl">
           {name}
         </h2>
         <p className="text-muted-foreground">
           {count} lecture {count === 1 ? "hall" : "halls"}
         </p>
       </div>
-      <div className="min-h-48 border-border border-t pt-6 text-muted-foreground text-sm">
-        Free rooms will appear here.
+
+      <FreshnessBanners updatedAt={file.updatedAt} examWeeks={examWeeks} now={now} />
+
+      <div className="flex flex-col gap-4">
+        <h3 className="font-serif text-display-sm">
+          {picked === null ? `Free now · ${time}` : `Free at ${time}`}
+        </h3>
+        <div className="flex items-center gap-2">
+          <input
+            ref={timeInput}
+            type="time"
+            aria-label="Check another time"
+            value={time}
+            onChange={(e) => {
+              // Partial or cleared input keeps the last good time; Now is the reset.
+              const minutes = parseHHMM(e.currentTarget.value);
+              if (minutes !== null) setPicked(minutes);
+            }}
+            className={TIME_INPUT_CLASS}
+          />
+          {/* Always laid out so it never shifts the row; hidden from everyone in now mode. */}
+          <Button
+            variant="outline"
+            onClick={resetToNow}
+            aria-hidden={picked === null || undefined}
+            tabIndex={picked === null ? -1 : undefined}
+            className={cn(picked === null && "invisible")}
+          >
+            Now
+          </Button>
+        </div>
       </div>
+
+      <RoomList rooms={rooms} at={at} picked={picked !== null} nextFree={nextFree} />
+
+      <FreshnessFooter updatedAt={file.updatedAt} now={now} />
     </section>
   );
 }
 
-const PICKER_RUN_SIZES = [3, 5, 8]; // CU's A, B and D blocks: the real layout, so no shift.
+// Native time input dressed as an outline control: 44 px, hairline, muted on hover
+// and press, global clay focus ring. 16 px text stops iOS from zooming on focus.
+const TIME_INPUT_CLASS = cn(
+  "h-11 w-36 cursor-pointer appearance-none rounded-lg border border-border bg-card px-3.5 text-base text-foreground tabular-nums",
+  "transition-[background-color,border-color] duration-150 ease-out [-webkit-tap-highlight-color:transparent]",
+  "hover:border-border-strong hover:bg-muted active:bg-muted",
+  "[&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-55 [&::-webkit-date-and-time-value]:text-left",
+);
 
-function Bar({ className }: { className: string }) {
-  return <div className={cn("rounded-sm bg-muted motion-safe:animate-skeleton", className)} />;
-}
+const PICKER_RUN_SIZES = [3, 5, 8]; // CU's A, B and D blocks: the real layout, so no shift.
 
 function PickerSkeleton() {
   return (
     <div className="flex flex-col gap-10">
       <span className="sr-only">Loading blocks</span>
       <div aria-hidden="true" className="flex flex-col gap-3">
-        <Bar className="my-1 h-7 w-4/5" />
-        <Bar className="my-1 h-4 w-3/5" />
+        <SkeletonBar className="my-1 h-7 w-4/5" />
+        <SkeletonBar className="my-1 h-4 w-3/5" />
       </div>
       <div aria-hidden="true" className="flex flex-col">
         {PICKER_RUN_SIZES.map((size) => (
@@ -329,7 +467,7 @@ function PickerSkeleton() {
             className="grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4"
           >
             <span className="flex h-14 items-center">
-              <Bar className="h-3 w-2.5" />
+              <SkeletonBar className="h-3 w-2.5" />
             </span>
             <div className="grid grid-cols-4 gap-2">
               {Array.from({ length: size }, (_, i) => (
@@ -344,17 +482,29 @@ function PickerSkeleton() {
   );
 }
 
-function BlockSkeleton() {
+/** Same geometry as BlockScreen, so nothing moves when the block file arrives. */
+function BlockSkeleton({ index }: { index: BlockIndex | null }) {
   return (
     <div className="flex flex-col gap-8">
       <span className="sr-only">Loading timetable</span>
       <div aria-hidden="true" className="flex flex-col gap-2">
-        <Bar className="my-1 h-9 w-44" />
-        <Bar className="my-1 h-4 w-28" />
+        <SkeletonBar className="my-1 h-9 w-44" />
+        <SkeletonBar className="my-1 h-4 w-28" />
       </div>
-      <div aria-hidden="true" className="min-h-48 border-border border-t pt-6">
-        <Bar className="h-4 w-40" />
+      {/* The index is synced with the block files, so its banners match what will load. */}
+      {index && (
+        <FreshnessBanners
+          updatedAt={index.updatedAt}
+          examWeeks={examWeeksOf(index)}
+          now={new Date()}
+        />
+      )}
+      <div aria-hidden="true" className="flex flex-col gap-4">
+        <SkeletonBar className="my-1 h-5 w-40" />
+        <div className="h-11 w-36 rounded-lg border border-border bg-card" />
       </div>
+      <RoomListSkeleton />
+      <SkeletonBar className="my-1 h-3 w-56" />
     </div>
   );
 }
