@@ -413,7 +413,7 @@ describe("App: free rooms now", () => {
 
     expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
     expect(rowLabels()).toEqual([
-      "Free longest at 14:00: B3-101, floor 1, free for the rest of the day",
+      "Free longest: B3-101, floor 1, free for the rest of the day",
       "B3-204, floor 2, free for the rest of the day",
       "B3-205, floor 2, free until 15:00",
       "B3-102, floor 1, free until 14:40",

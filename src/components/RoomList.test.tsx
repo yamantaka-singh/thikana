@@ -64,19 +64,18 @@ describe("RoomList", () => {
     );
   });
 
-  it("picked mode: the card reads 'Free longest at HH:MM' for the picked time", () => {
+  it("picked mode: the card still reads 'Free longest' (the heading names the time)", () => {
     render(
       <RoomList rooms={freeRooms(B3, THURSDAY, AFTERNOON)} at={AFTERNOON} picked nextFree={null} />,
     );
 
     expect(rowLabels()).toEqual([
-      "Free longest at 14:00: B3-101, floor 1, free for the rest of the day",
+      "Free longest: B3-101, floor 1, free for the rest of the day",
       "B3-204, floor 2, free for the rest of the day",
       "B3-205, floor 2, free until 15:00",
       "B3-102, floor 1, free until 14:40",
     ]);
-    expect(within(rows()[0] as HTMLElement).getByText("Free longest at 14:00")).toBeTruthy();
-    expect(screen.queryByText("Free longest")).toBeNull();
+    expect(within(rows()[0] as HTMLElement).getByText("Free longest")).toBeTruthy();
   });
 
   it("a rest-of-day best room shows campus close and '(rest of day)', one step larger", () => {
@@ -163,7 +162,7 @@ describe("RoomList", () => {
     );
 
     expect(rowLabels()).toEqual([
-      "Free longest at 14:00: B3-101, floor 1, free for the rest of the day",
+      "Free longest: B3-101, floor 1, free for the rest of the day",
       "B3-204, floor 2, free for the rest of the day",
       "B3-205, floor 2, free until 15:00",
       "B3-102, floor 1, free until 14:40",

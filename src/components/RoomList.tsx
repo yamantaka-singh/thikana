@@ -91,17 +91,17 @@ export function RoomList({ rooms, at, picked, nextFree, later = [] }: RoomListPr
       {rooms.length === 0 ? (
         <NoRooms at={at} picked={picked} nextFree={nextFree} />
       ) : (
-        <FreeList rooms={rooms} at={at} picked={picked} still={still} />
+        <FreeList rooms={rooms} at={at} still={still} />
       )}
       {later.length > 0 && <LaterList later={later} still={still} />}
     </>
   );
 }
 
-type FreeListProps = { rooms: readonly FreeRoom[]; at: number; picked: boolean; still: boolean };
+type FreeListProps = { rooms: readonly FreeRoom[]; at: number; still: boolean };
 
-function FreeList({ rooms, at, picked, still }: FreeListProps) {
-  const bestTitle = picked ? `Free longest at ${toHHMM(at)}` : "Free longest";
+function FreeList({ rooms, at, still }: FreeListProps) {
+  const bestTitle = "Free longest"; // the heading above already names the picked time
   return (
     // `relative`: popLayout lifts leaving rows out of the flow, positioned against the list.
     <ul aria-label="Free rooms" className="relative">
