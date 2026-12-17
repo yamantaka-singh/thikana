@@ -17,7 +17,8 @@
     "test:coverage": "vitest run --coverage",
     "e2e": "playwright test",
     "serve:e2e": "node scripts/serve-seeded.mjs",
-    "size": "size-limit"
+    "size": "size-limit",
+    "lhci": "lhci autorun"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@lhci/cli": "^0.17.0",
     "@playwright/test": "^1.66.0",
     "@size-limit/file": "^14.3.0",
     "@tailwindcss/vite": "^4.3.5",
