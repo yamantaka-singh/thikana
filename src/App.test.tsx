@@ -415,7 +415,7 @@ describe("App: free rooms now", () => {
     expect(screen.queryByRole("button", { name: "Now" })).toBeNull();
   });
 
-  it("offers 'Now · HH:MM' first, then every 15 minutes from CONFIG's open to before close", async () => {
+  it("offers 'Now' first, then every 15 minutes from CONFIG's open to before close", async () => {
     await openB3();
 
     const options = timeOptions();

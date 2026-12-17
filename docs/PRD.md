@@ -108,8 +108,7 @@ As a student, I see which rooms in my block are free now and until when.
 
 **US-3: Check a later time (Should)**
 As a planner, I choose a time today and see what will be free then.
-- A native `<input type="time">` changes the reference time.
-- A "Now" control resets it to the current time.
+- One time select changes the reference time: "Now", then 09:30–16:15 in 15-minute steps (replaced the native time input at the user's request, 2026-12-18).
 
 **US-4: Works with bad signal (Must)**
 As a student inside a concrete block, I can open the app with no network.
