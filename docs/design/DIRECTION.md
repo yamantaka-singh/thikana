@@ -12,8 +12,8 @@ Source Serif 4 Variable (display: block ids and names, the big time). Inter Vari
 | display-xl (block name, the time) | `text-display-xl` | φ² | Serif | 41.89 / 46 px | -0.02em | 500 |
 | display-lg (screen heading, error heading, best-room id and time) | `text-display-lg` | φ | Serif | 25.89 / 30 px | -0.015em | 500 |
 | display-sm (wordmark, picker ids, room ids, free-until time) | `text-display-sm` | √φ (φ^0.5) | Serif | 20.35 / 24 px | -0.01em | 500 |
-| body (UI, inputs; never below 16 px) | `text-base`, unsized text | 1 (φ⁰) | Inter | 16 / 26 px | 0 | 400 |
-| small (floor, duration, footer, buttons) | `text-sm` | φ^-0.25 | Inter | 14.19 / 22 px | 0 | 400–500 |
+| body (UI, inputs, the time select; never below 16 px) | `text-base`, unsized text | 1 (φ⁰) | Inter | 16 / 26 px | 0 | 400 |
+| small (floor, duration, freshness footer, Suggestions, buttons) | `text-sm` | φ^-0.25 | Inter | 14.19 / 22 px | 0 | 400–500 |
 | label (group letters, meta, best-room label in clay caps) | `text-label` | φ^-0.5 | Inter | 12.58 / 16 px | +0.06em | 500, muted |
 
 φ^1.5 (32.93 px) is free for a role that needs it. Use no size outside this table.
@@ -23,8 +23,8 @@ Headings use `text-wrap: balance` and copy uses `text-wrap: pretty`. Paragraphs 
 ## Space, layout, radius, elevation
 - **4-pt scale:** 4, 8, 12, 16, 20, 24, 32, 40, 48, 64 px (Tailwind's default 0.25rem step). Screen sections are 32–48 px apart.
 - **Layout:** phone first (375 px). Content sits in one centred column, at most 512 px wide, with 20 px gutters (24 px at 640 px and up). At 1280 px the column stays a column and the cream ground does the rest.
-- **Radius:** 10 px (`--radius`) for tiles and buttons, 6 px for small chips, 4 px for skeleton bars. Never pill-shaped.
-- **Elevation:** hairlines, not shadows. Use a 1 px `--border` rule to separate and `--border-strong` on hover. No drop shadows anywhere. Focus is the only "raised" signal.
+- **Radius:** 10 px (`--radius`) for tiles, buttons, the time select and its popup, 6 px for small chips and popup rows, 4 px for skeleton bars. Never pill-shaped, except the corner group (the Suggestions pill and the avatar circle).
+- **Elevation:** hairlines, not shadows. Use a 1 px `--border` rule to separate and `--border-strong` on hover. No drop shadows, with one exception: the time select's popup carries a single hairline-soft shadow (`0 1px 2px` at 6 % ink) so it reads as above the list. Focus is the only other "raised" signal.
 
 ## Colour (hex, measured WCAG 2.x contrast)
 | Token | Hex | Use | Contrast |
@@ -36,6 +36,7 @@ Headings use `text-wrap: balance` and copy uses `text-wrap: pretty`. Paragraphs 
 | muted-foreground | `#66645C` | secondary text | 5.63:1 on bg, 5.10:1 on muted, 5.93:1 on card |
 | primary (clay) | `#A94E2C` | the one accent: links, selected, focus ring, primary button | 5.23:1 on bg, 4.74:1 on muted, 5.51:1 on card |
 | primary-foreground | `#FAF9F5` | text on clay | 5.23:1 (6.59:1 on hover `#924222`) |
+| primary-soft (clay-soft) | `#F8F1EE` | hover and focus tint of the time select's popup rows (clay 8 % on card) | ink 16.51:1, clay 4.93:1 on it |
 | destructive | `#8F3B22` | errors (same clay hue, deeper) | 7.08:1 on bg |
 | border / border-strong | `#E3DFD3` / `#CFC9BA` | hairlines (decorative; components are identified by their text labels) | 1.26 / 1.57:1 |
 
@@ -44,9 +45,9 @@ Clay text never sits on a background darker than `muted`.
 ## Motion (spec for T6; T4 only ships colour and press transitions)
 - **Durations:** 100 ms press; 150 ms hover and colour; 240 ms screen swap (picker to list, View Transition cross-fade); 320 ms list-row enter and 180 ms exit; 30 ms stagger, capped at 8 rows.
 - **Easing:** enter `cubic-bezier(0.22, 1, 0.36, 1)`; exit `cubic-bezier(0.4, 0, 1, 1)`; swap `cubic-bezier(0.65, 0, 0.35, 1)`.
-- **What moves:** list rows and the best-room card (opacity plus 6 px rise), screen swaps, the press scale (0.97), and the skeleton's slow 1.6 s opacity pulse.
+- **What moves:** list rows and the best-room card (opacity plus 6 px rise), screen swaps, the press scale (0.97), the skeleton's slow 1.6 s opacity pulse, and the time select's popup (150 ms fade plus 4 px drop, chevron turns 180°, enter easing; only where `appearance: base-select` is supported).
 - **What never moves:** the header, the wordmark, digits (no count-ups or rolling numbers), page layout (no shift between loading and loaded), and the freshness line. Nothing loops except the skeleton pulse.
-- **`prefers-reduced-motion: reduce`:** no transforms, no pulse, colour changes are instant.
+- **`prefers-reduced-motion: reduce`:** no transforms, no pulse, colour changes are instant. The select popup opens and closes without motion (its transitions sit inside `prefers-reduced-motion: no-preference`, because the global rule does not reach `::picker`).
 
 ## Best room
 
@@ -67,14 +68,24 @@ Free rooms come first. Below them, muted, sit the rooms that are not free at the
 - **Accessible name:** "B3-204, floor 2, free at 12:50 until 15:00" (or "…, free at 12:50 for the rest of the day").
 
 ## Campus closed
-Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the screen never lists rooms as free. One card in the empty card's look (clay dash, serif title, muted body, tabular numerals) replaces the free list, the empty card and "Free later". The time input and Now button stay, so the student can pick an open time. The heading stays too, but drops "Free": "Now · HH:MM" while following the clock, "At HH:MM" at a picked time (open hours keep "Free now · HH:MM" and "Free at HH:MM").
+Outside campus hours (before 09:30, from 16:30, and all Sunday; `CONFIG`) the screen never lists rooms as free. One card in the empty card's look (clay dash, serif title, muted body, tabular numerals) replaces the free list, the empty card and "Free later". The time select stays, so the student can pick an open time. The heading stays too, but drops "Free": "Now · HH:MM" while following the clock, "At HH:MM" at a picked time (open hours keep "Free now · HH:MM" and "Free at HH:MM").
 - **Title:** "Campus is closed" while following the clock, "Campus closed at HH:MM" at a picked time.
-- **Body:** before opening, "Lecture halls open at 09:30." plus an outline "See 09:30" button that picks the opening time. After close, "Lecture halls closed at 16:30. Back at 09:30." (or "Back Monday at 09:30." when tomorrow is closed). On Sunday, "Closed on Sundays. Back Monday at 09:30." No button after close or on Sunday: there is nothing to plan.
+- **Body:** before opening, "Lecture halls open at 09:30." plus an outline "See 09:30" button that selects the opening slot in the time select and moves focus to it. After close, "Lecture halls closed at 16:30. Back at 09:30." (or "Back Monday at 09:30." when tomorrow is closed). On Sunday, "Closed on Sundays. Back Monday at 09:30." No button after close or on Sunday: there is nothing to plan.
 
-## Suggestions link and maker avatar
-- **Suggestions:** one quiet text link in a page footer below `<main>`, on every screen (picker, loading, block, error). Small muted ink (`text-sm`, 5.63:1), a hairline rule above, an underline on hover only, the global clay focus ring. It is a 44 px tall target, opens `CONFIG.suggestionsUrl` in a new tab, and its accessible name adds "(opens GitHub in a new tab)" as visually hidden text.
-- **Avatar:** the maker's GitHub picture, `/avatar.png`, picture only (no name), in a 44 px circle (`size-11`, the one place a circle is allowed) with a 1 px `--border` ring. It is `position: fixed`, 16 px from the bottom and right edges plus `env(safe-area-inset-*)`, above content. Hover moves the ring to clay (pointer devices, 150 ms, instant under reduced motion). Focus uses the global ring. The `<img>` has `width`/`height`, `decoding="async"` and empty `alt`, and the link carries `aria-label="Made by yamantaka-singh on GitHub"`, so nothing shifts and the name is read once.
-- **Never covers content:** the footer's bottom padding is 80 px plus `env(safe-area-inset-bottom)` (16 + 44 + 16 + 4), so the last row, the Suggestions link, "Retry", "See 09:30" and "Now" scroll clear of the avatar at 375 × 812. Any new bottom content goes above the footer, never below it.
+## Time select
+One native `<select>` sets the time; there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".
+- **Options:** first "Now · HH:MM" (value `now`, the live clock time, refreshed with the 30 s clock), then every 15 minutes from `CONFIG.campusOpen` to the last slot before `CONFIG.campusClose` (09:30 … 16:15), labelled `HH:MM`. The slots are built from `CONFIG`, never typed out. "Now" follows the clock; a slot fixes the time.
+- **Closed control:** the outline-control look: 44 px tall, 160 px wide, 10 px radius, 1 px `--border`, card surface, body text in ink with tabular figures, a 16 px muted chevron 14 px from the right. Hover and press tint to `muted` with `border-strong` (150 ms). Focus uses the global clay ring.
+- **Popup** (progressive enhancement, `@supports (appearance: base-select)` in `src/index.css`): a white card on a hairline, 10 px radius, 4 px inner padding, at most 18 rem tall and scrolling inside, one hairline-soft shadow. Rows are 44 px tall with 6 px radius and tabular figures; hover and keyboard focus tint them `primary-soft`, the focus ring sits inset. The checked row is clay, weight 500, with the checkmark in clay at the row's right end.
+- **Without support** (Safari, Firefox, and phones today): the native picker stays. The phone wheel is the right control there; only the closed control is styled.
+
+## Corner group: Suggestions and the maker avatar
+One `MakerCorner` group, after `<main>` on every screen (picker, loading, block, error): the Suggestions pill and the avatar side by side, 12 px apart, at the bottom right **of the content column**.
+- **Anchoring:** a `fixed inset-x-0` layer, 16 px plus `env(safe-area-inset-bottom)` from the bottom, that ignores the pointer. Its inner box is the column itself (`mx-auto max-w-column`, the same 20/24 px gutters) with the items pushed right, so at 1280 px the group sits at the column's right edge, never at the far viewport edge. Only the two links take the pointer.
+- **Suggestions:** a quiet pill: 44 px tall, fully rounded, 16 px side padding, 1 px `--border`, card surface, small muted text (5.93:1 on card), weight 500. Hover turns the text ink and the border `border-strong` (150 ms). It opens `CONFIG.suggestionsUrl` in a new tab, and its accessible name adds "(opens GitHub in a new tab)" as visually hidden text.
+- **Avatar:** the maker's GitHub picture, `/avatar.png` (96 px source, 2×), in a 56 px portrait frame: a 2 px clay ring, a 2 px card-white gap, then the 48 px round photo. Picture only (no name). Hover deepens the ring to `primary-hover` (150 ms, instant under reduced motion). The `<img>` has `width`/`height` 48, `decoding="async"` and empty `alt`, and the link carries `aria-label="Made by yamantaka-singh on GitHub"`, so nothing shifts and the name is read once.
+- **Focus:** both links use the global clay ring.
+- **Never covers content at rest:** the page column's bottom padding is 88 px plus `env(safe-area-inset-bottom)` (16 offset + 56 avatar + 16 gap), so the last row, the freshness line, "Retry" and "See 09:30" scroll clear of the group at 375 × 812. Any new bottom content goes inside the column, above that padding.
 
 ## Component states
 - **Rest:** card surface, hairline border, ink label.

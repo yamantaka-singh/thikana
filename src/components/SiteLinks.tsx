@@ -1,33 +1,42 @@
 import { CONFIG } from "@/config";
 
-/** Quiet page footer with the one Suggestions link, on every screen. The bottom padding
- *  keeps the link clear of the floating avatar (16 px gap + 44 px + 16 px) and the home bar. */
-export function SiteFooter() {
+/**
+ * The Suggestions pill and the maker's framed avatar, side by side at the bottom right of
+ * the content column (not the viewport), on every screen. The fixed layer spans the
+ * viewport but ignores the pointer; its inner box mirrors the column's width and gutters,
+ * so at 1280 px the group sits at the column's edge. App.tsx pads the column's bottom so
+ * the last content scrolls clear of it.
+ */
+export function MakerCorner() {
   return (
-    <footer className="border-border border-t pb-[calc(5rem+env(safe-area-inset-bottom))]">
-      <a
-        href={CONFIG.suggestionsUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex h-11 items-center text-muted-foreground text-sm underline-offset-4 transition-colors duration-150 ease-out hover:text-foreground hover:underline"
-      >
-        Suggestions<span className="sr-only"> (opens GitHub in a new tab)</span>
-      </a>
-    </footer>
-  );
-}
-
-/** The maker's GitHub picture, fixed bottom right. Picture only: the label is for assistive tech. */
-export function MakerAvatar() {
-  return (
-    <a
-      href={CONFIG.makerUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label="Made by yamantaka-singh on GitHub"
-      className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 block size-11 overflow-hidden rounded-full border border-border bg-card transition-[border-color] duration-150 ease-out [-webkit-tap-highlight-color:transparent] hover:border-primary"
-    >
-      <img src="/avatar.png" alt="" width={44} height={44} decoding="async" className="size-full" />
-    </a>
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10">
+      <div className="mx-auto flex w-full max-w-column items-center justify-end gap-3 px-5 sm:px-6">
+        <a
+          href={CONFIG.suggestionsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="pointer-events-auto inline-flex h-11 items-center rounded-full border border-border bg-card px-4 font-medium text-muted-foreground text-sm transition-[color,border-color] duration-150 ease-out [-webkit-tap-highlight-color:transparent] hover:border-border-strong hover:text-foreground"
+        >
+          Suggestions<span className="sr-only"> (opens GitHub in a new tab)</span>
+        </a>
+        {/* Portrait frame: a 2 px clay ring, a 2 px card-white gap, then the 48 px photo. */}
+        <a
+          href={CONFIG.makerUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Made by yamantaka-singh on GitHub"
+          className="pointer-events-auto block size-14 shrink-0 rounded-full border-2 border-primary bg-card p-0.5 transition-[border-color] duration-150 ease-out [-webkit-tap-highlight-color:transparent] hover:border-primary-hover"
+        >
+          <img
+            src="/avatar.png"
+            alt=""
+            width={48}
+            height={48}
+            decoding="async"
+            className="size-full rounded-full"
+          />
+        </a>
+      </div>
+    </div>
   );
 }

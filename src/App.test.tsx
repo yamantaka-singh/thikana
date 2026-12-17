@@ -392,7 +392,14 @@ const rowLabels = () =>
     .getAllByRole("listitem")
     .map((li) => li.getAttribute("aria-label"));
 
-const timeInput = () => screen.getByLabelText<HTMLInputElement>("Check another time");
+function timeSelect(): HTMLSelectElement {
+  const select = screen.getByRole("combobox", { name: "Time" });
+  if (!(select instanceof HTMLSelectElement)) throw new Error("the Time control is not a <select>");
+  return select;
+}
+/** Picks an option of the time select by its value: "now" or a slot's `HH:MM`. */
+const pickTime = (value: string) => fireEvent.change(timeSelect(), { target: { value } });
+const timeOptions = () => Array.from(timeSelect().options, (o) => [o.value, o.textContent]);
 
 describe("App: free rooms now", () => {
   it("lists B3's free rooms at 11:52 IST, best first, under 'Free now · 11:52'", async () => {
@@ -404,14 +411,28 @@ describe("App: free rooms now", () => {
       "B3-102, floor 1, free until 14:40",
       "B3-101, floor 1, free until 13:00",
     ]);
-    expect(timeInput().value).toBe("11:52");
+    expect(timeSelect().value).toBe("now");
     expect(screen.queryByRole("button", { name: "Now" })).toBeNull();
   });
 
-  it("changing the time to 14:00 re-lists the rooms for 14:00 and shows Now", async () => {
+  it("offers 'Now · HH:MM' first, then every 15 minutes from CONFIG's open to before close", async () => {
     await openB3();
 
-    fireEvent.change(timeInput(), { target: { value: "14:00" } });
+    const options = timeOptions();
+    expect(options[0]).toEqual(["now", "Now · 11:52"]);
+    const slots = options.slice(1).map(([value]) => value);
+    expect(slots[0]).toBe(CONFIG.campusOpen);
+    expect(slots.slice(0, 3)).toEqual(["09:30", "09:45", "10:00"]);
+    expect(slots.at(-1)).toBe("16:15");
+    expect(slots).toHaveLength(28); // (16:30 - 09:30) / 15
+    expect(slots).not.toContain(CONFIG.campusClose);
+    expect(options.slice(1).every(([value, label]) => value === label)).toBe(true);
+  });
+
+  it("picking 14:00 re-lists the rooms for 14:00 under 'Free at 14:00'", async () => {
+    await openB3();
+
+    pickTime("14:00");
 
     expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
     expect(rowLabels()).toEqual([
@@ -420,30 +441,18 @@ describe("App: free rooms now", () => {
       "B3-205, floor 2, free until 15:00",
       "B3-102, floor 1, free until 14:40",
     ]);
-    expect(screen.getByRole("button", { name: "Now" })).toBeTruthy();
+    expect(timeSelect().value).toBe("14:00");
   });
 
-  it("ignores an empty or partial time and keeps the last good one", async () => {
+  it("picking 'Now' returns to the current time and follows the clock again", async () => {
     await openB3();
-    fireEvent.change(timeInput(), { target: { value: "14:00" } });
+    pickTime("14:00");
 
-    fireEvent.change(timeInput(), { target: { value: "" } });
-
-    expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
-    expect(timeInput().value).toBe("14:00");
-  });
-
-  it("Now returns to the current time, hides itself and puts focus on the time input", async () => {
-    await openB3();
-    fireEvent.change(timeInput(), { target: { value: "14:00" } });
-
-    fireEvent.click(screen.getByRole("button", { name: "Now" }));
+    pickTime("now");
 
     expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
     expect(rowLabels()[0]).toBe("Free longest: B3-204, floor 2, free for the rest of the day");
-    expect(timeInput().value).toBe("11:52");
-    expect(screen.queryByRole("button", { name: "Now" })).toBeNull();
-    expect(document.activeElement).toBe(timeInput());
+    expect(timeSelect().value).toBe("now");
   });
 
   it("refreshes 'Free now' every 30 s with one interval, cleared on unmount", async () => {
@@ -457,7 +466,7 @@ describe("App: free rooms now", () => {
 
     act(() => vi.advanceTimersByTime(30_000));
     expect(screen.getByRole("heading", { name: "Free now · 11:53" })).toBeTruthy();
-    expect(timeInput().value).toBe("11:53");
+    expect(timeOptions()[0]).toEqual(["now", "Now · 11:53"]);
 
     cleanup();
     expect(vi.getTimerCount()).toBe(0);
@@ -480,11 +489,14 @@ describe("App: no free rooms", () => {
   });
 
   it("at a picked time with nothing left today, says so", async () => {
-    await openB3(busyAllMorning);
+    await openB3({
+      ...busyAllMorning,
+      busy: [...busyAllMorning.busy, { room: "B3-101", day: 4, start: "16:00", end: "17:00" }],
+    });
 
-    fireEvent.change(timeInput(), { target: { value: "16:20" } });
+    pickTime("16:15");
 
-    expect(screen.getByText("No rooms free at 16:20")).toBeTruthy();
+    expect(screen.getByText("No rooms free at 16:15")).toBeTruthy();
     expect(screen.getByText("Nothing frees up again today.")).toBeTruthy();
   });
 });
@@ -499,57 +511,54 @@ describe("App: campus closed", () => {
     expect(screen.queryByText(/Nothing frees up again/)).toBeNull();
   };
 
-  it("before opening (07:30 IST): closed card with 'See 09:30', heading and time input stay", async () => {
+  it("before opening (07:30 IST): closed card with 'See 09:30', heading and time select stay", async () => {
     vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
     await openB3();
 
     expect(screen.getByRole("heading", { name: "Now · 07:30" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /^Free/ })).toBeNull();
-    expect(timeInput().value).toBe("07:30");
+    expect(timeSelect().value).toBe("now");
+    expect(timeOptions()[0]).toEqual(["now", "Now · 07:30"]);
     closedCardTitle("Campus is closed");
     expect(screen.getByText("Lecture halls open at 09:30.")).toBeTruthy();
     noRoomsUi();
   });
 
-  it("'See 09:30' switches to the 09:30 list and shows Now", async () => {
+  it("'See 09:30' selects 09:30 and switches to the 09:30 list", async () => {
     vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
     await openB3();
 
     fireEvent.click(screen.getByRole("button", { name: "See 09:30" }));
 
     expect(screen.getByRole("heading", { name: "Free at 09:30" })).toBeTruthy();
-    expect(timeInput().value).toBe("09:30");
+    expect(timeSelect().value).toBe("09:30");
     expect(screen.queryByText("Campus is closed")).toBeNull();
     expect(rowLabels()).toEqual([
       "Free longest: B3-204, floor 2, free for the rest of the day",
       "B3-205, floor 2, free until 11:30",
       "B3-102, floor 1, free until 10:00",
     ]);
-    expect(screen.getByRole("button", { name: "Now" })).toBeTruthy();
   });
 
-  it("'See 09:30' puts focus on the time input, like Now does", async () => {
+  it("'See 09:30' puts focus on the time select", async () => {
     vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
     await openB3();
     expect(document.activeElement).toBe(document.body);
 
     fireEvent.click(screen.getByRole("button", { name: "See 09:30" }));
 
-    expect(document.activeElement).toBe(timeInput());
+    expect(document.activeElement).toBe(timeSelect());
   });
 
-  it("the heading says 'Free' only while the campus is open: 09:29 and 16:30 are closed", async () => {
+  it("the heading says 'Free' only while the campus is open: the first and last slots are open", async () => {
     await openB3();
     const heading = (name: string) => screen.getByRole("heading", { name });
 
-    fireEvent.change(timeInput(), { target: { value: "09:29" } });
-    expect(heading("At 09:29")).toBeTruthy();
-
-    fireEvent.change(timeInput(), { target: { value: "09:30" } });
+    pickTime("09:30");
     expect(heading("Free at 09:30")).toBeTruthy();
 
-    fireEvent.change(timeInput(), { target: { value: "16:30" } });
-    expect(heading("At 16:30")).toBeTruthy();
+    pickTime("16:15");
+    expect(heading("Free at 16:15")).toBeTruthy();
   });
 
   it("after close (17:00 IST): says closed at 16:30, back at 09:30, no button", async () => {
@@ -582,44 +591,34 @@ describe("App: campus closed", () => {
     expect(screen.getByRole("list", { name: "Free rooms" })).toBeTruthy();
   });
 
-  it("picking a closed time says so with that time; picking an open time brings the rooms back", async () => {
+  it("on Sunday a picked slot says closed at that time, and 'Now' goes back to the live card", async () => {
+    vi.setSystemTime(new Date("2026-12-20T06:22:00Z"));
     await openB3();
 
-    fireEvent.change(timeInput(), { target: { value: "08:00" } });
+    pickTime("10:00");
 
-    expect(screen.getByRole("heading", { name: "At 08:00" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "At 10:00" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /^Free/ })).toBeNull();
-    closedCardTitle("Campus closed at 08:00");
-    expect(screen.getByRole("button", { name: "See 09:30" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Now" })).toBeTruthy();
+    closedCardTitle("Campus closed at 10:00");
+    expect(screen.getByText("Closed on Sundays. Back Monday at 09:30.")).toBeTruthy();
     noRoomsUi();
 
-    fireEvent.change(timeInput(), { target: { value: "16:30" } });
+    pickTime("now");
 
-    expect(screen.getByRole("heading", { name: "At 16:30" })).toBeTruthy();
-    closedCardTitle("Campus closed at 16:30");
-    expect(screen.getByText("Lecture halls closed at 16:30. Back at 09:30.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
-
-    fireEvent.change(timeInput(), { target: { value: "16:29" } });
-    expect(screen.getByRole("heading", { name: "Free at 16:29" })).toBeTruthy();
-    expect(screen.queryByText(/^Campus closed/)).toBeNull();
-
-    fireEvent.change(timeInput(), { target: { value: "14:00" } });
-    expect(screen.getByRole("heading", { name: "Free at 14:00" })).toBeTruthy();
-    expect(screen.queryByText(/^Campus closed/)).toBeNull();
-    expect(rowLabels()[0]).toBe("Free longest: B3-101, floor 1, free for the rest of the day");
+    expect(screen.getByRole("heading", { name: "Now · 11:52" })).toBeTruthy();
+    closedCardTitle("Campus is closed");
   });
 
-  it("Now returns from a picked closed time to the live (open) list", async () => {
+  it("from 'See 09:30', picking 'Now' returns to the live closed card", async () => {
+    vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
     await openB3();
-    fireEvent.change(timeInput(), { target: { value: "08:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "See 09:30" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Now" }));
+    pickTime("now");
 
-    expect(screen.getByRole("heading", { name: "Free now · 11:52" })).toBeTruthy();
-    expect(screen.queryByText(/^Campus closed/)).toBeNull();
-    expect(rowLabels()[0]).toBe("Free longest: B3-204, floor 2, free for the rest of the day");
+    expect(screen.getByRole("heading", { name: "Now · 07:30" })).toBeTruthy();
+    closedCardTitle("Campus is closed");
+    expect(screen.getByRole("button", { name: "See 09:30" })).toBeTruthy();
   });
 
   it("keeps the freshness banners and footer while closed", async () => {
@@ -644,7 +643,7 @@ describe("App: rooms free later", () => {
     expect(screen.getByText("Free later")).toBeTruthy();
     expect(laterLabels()).toEqual(["B3-205, floor 2, free at 12:20 until 15:00"]);
 
-    fireEvent.change(timeInput(), { target: { value: "15:10" } });
+    pickTime("15:15");
 
     expect(screen.getByText("Free later")).toBeTruthy();
     expect(laterLabels()).toEqual([
@@ -652,7 +651,7 @@ describe("App: rooms free later", () => {
       "B3-205, floor 2, free at 15:50 for the rest of the day",
     ]);
 
-    fireEvent.change(timeInput(), { target: { value: "14:00" } });
+    pickTime("14:00");
 
     expect(screen.queryByRole("list", { name: "Rooms free later" })).toBeNull();
   });
@@ -917,7 +916,7 @@ describe("App: loading and focus", () => {
   });
 });
 
-describe("App: Suggestions link and maker avatar", () => {
+describe("App: Suggestions link and maker avatar, one corner group", () => {
   function expectSuggestions() {
     const link = screen.getByRole("link", { name: /^Suggestions/ });
     expect(link.getAttribute("href")).toBe(CONFIG.suggestionsUrl);
@@ -936,10 +935,25 @@ describe("App: Suggestions link and maker avatar", () => {
     const img = link.querySelector("img");
     expect(img?.getAttribute("src")).toBe("/avatar.png");
     expect(img?.getAttribute("alt")).toBe("");
-    expect(img?.getAttribute("width")).toBe("44");
-    expect(img?.getAttribute("height")).toBe("44");
+    expect(img?.getAttribute("width")).toBe("48");
+    expect(img?.getAttribute("height")).toBe("48");
     expect(img?.getAttribute("decoding")).toBe("async");
-    expect(link.className).toContain("fixed");
+  }
+
+  /** Both links sit side by side in one box pinned to the content column, Suggestions first. */
+  function expectCornerGroup() {
+    const suggestions = screen.getByRole("link", { name: /^Suggestions/ });
+    const avatar = screen.getByRole("link", { name: "Made by yamantaka-singh on GitHub" });
+    const group = suggestions.parentElement;
+    expect(group).not.toBeNull();
+    expect(avatar.parentElement).toBe(group);
+    expect(group?.className).toContain("max-w-column");
+    expect(group?.className).toContain("justify-end");
+    expect(group?.parentElement?.className).toContain("fixed");
+    expect(
+      suggestions.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(group?.closest("footer")).toBeNull(); // the old Suggestions footer is gone
   }
 
   it("points at the maker's GitHub issues and profile", () => {
@@ -954,6 +968,7 @@ describe("App: Suggestions link and maker avatar", () => {
 
     expectSuggestions();
     expectAvatar();
+    expectCornerGroup();
   });
 
   it("shows both on a block screen", async () => {
@@ -961,6 +976,7 @@ describe("App: Suggestions link and maker avatar", () => {
 
     expectSuggestions();
     expectAvatar();
+    expectCornerGroup();
   });
 
   it("shows both while loading and on the error screen", async () => {
@@ -974,17 +990,20 @@ describe("App: Suggestions link and maker avatar", () => {
     expectAvatar();
   });
 
-  it("keeps the Suggestions link in a footer after <main>, clear of the avatar", async () => {
+  it("puts the group after <main> and pads the column so content scrolls clear of it", async () => {
     mockFetch();
     render(<App />);
     await pickerHeading();
 
-    const footer = screen.getByRole("contentinfo");
-    expect(footer.contains(screen.getByRole("link", { name: /^Suggestions/ }))).toBe(true);
-    expect(footer.className).toContain("pb-[calc(5rem+env(safe-area-inset-bottom))]");
+    const main = screen.getByRole("main");
+    const suggestions = screen.getByRole("link", { name: /^Suggestions/ });
     expect(
-      screen.getByRole("main").compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING,
+      main.compareDocumentPosition(suggestions) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+    // 16 px offset + 56 px avatar + 16 px gap, plus the home bar.
+    expect(main.parentElement?.className).toContain(
+      "pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
+    );
   });
 });
 

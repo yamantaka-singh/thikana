@@ -46,6 +46,7 @@
   --primary: #a94e2c; /* clay: 5.23:1 on background, 5.51:1 on card, 4.74:1 on muted */
   --primary-hover: #924222; /* background on it: 6.59:1 */
   --primary-foreground: #faf9f5; /* 5.23:1 on primary */
+  --primary-soft: #f8f1ee; /* clay 8 % on card: hover tint; clay 4.93:1, ink 16.51:1 on it */
   --secondary: #f0eee6;
   --secondary-foreground: #141413;
   --muted: #f0eee6;
@@ -69,6 +70,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -176,6 +178,123 @@
   ::selection {
     background-color: color-mix(in srgb, var(--primary) 18%, transparent);
     color: var(--foreground);
+  }
+}
+
+/* The time select (DIRECTION.md § Time select). App.tsx sets the outline-control box
+   (44 px, hairline, card, hover tint); this adds the chevron and, where the browser
+   supports customizable selects, a cream popup in place of the native list. Browsers
+   without `appearance: base-select` keep their native picker (the phone wheel). */
+@layer components {
+  .time-select {
+    /* 16 px chevron in muted ink (#66645c: 5.93:1 on card); data URIs cannot read variables. */
+    --chevron-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2366645c' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    appearance: none;
+    padding-inline: 0.875rem 2.5rem;
+    background-image: var(--chevron-down);
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+    background-size: 1rem;
+  }
+
+  @supports (appearance: base-select) {
+    .time-select,
+    .time-select::picker(select) {
+      appearance: base-select;
+    }
+
+    .time-select {
+      display: inline-flex;
+      align-items: center;
+      padding-inline-end: 0.875rem;
+      background-image: none;
+    }
+
+    .time-select::picker-icon {
+      content: "";
+      width: 1rem;
+      height: 1rem;
+      margin-inline-start: auto;
+      background: var(--chevron-down) center / 1rem no-repeat;
+    }
+
+    /* A cream card on a hairline; one hairline-soft shadow lifts it off the list below. */
+    .time-select::picker(select) {
+      max-height: 18rem;
+      margin-block: 0.25rem;
+      padding: 0.25rem;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background-color: var(--card);
+      color: var(--foreground);
+      box-shadow: 0 1px 2px rgb(20 20 19 / 0.06);
+    }
+
+    .time-select option {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      min-height: 2.75rem; /* 44 px rows */
+      padding-inline: 0.75rem;
+      border-radius: calc(var(--radius) - 4px);
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+
+    .time-select option:hover,
+    .time-select option:focus-visible {
+      background-color: var(--primary-soft);
+    }
+
+    /* Inside the popup the ring sits inset, so the scroller never clips it. */
+    .time-select option:focus-visible {
+      outline-offset: -2px;
+    }
+
+    .time-select option:checked {
+      color: var(--primary);
+      font-weight: 500;
+    }
+
+    .time-select option::checkmark {
+      order: 1;
+      margin-inline-start: auto;
+      color: var(--primary);
+    }
+
+    /* Open and close: a 150 ms fade and 4 px drop, and the chevron turns. None under
+       reduced motion (the global reduced-motion rule does not reach ::picker). */
+    @media (prefers-reduced-motion: no-preference) {
+      .time-select::picker-icon {
+        transition: rotate 150ms var(--ease-enter);
+      }
+
+      .time-select:open::picker-icon {
+        rotate: 180deg;
+      }
+
+      .time-select::picker(select) {
+        transition:
+          opacity 150ms var(--ease-enter),
+          translate 150ms var(--ease-enter),
+          display 150ms allow-discrete,
+          overlay 150ms allow-discrete;
+      }
+
+      .time-select:not(:open)::picker(select) {
+        opacity: 0;
+        translate: 0 -0.25rem;
+      }
+
+      @starting-style {
+        .time-select:open::picker(select) {
+          opacity: 0;
+          translate: 0 -0.25rem;
+        }
+      }
+    }
   }
 }
 

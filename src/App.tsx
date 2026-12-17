@@ -10,7 +10,7 @@ import {
   RoomListSkeleton,
   SkeletonBar,
 } from "@/components/RoomList";
-import { MakerAvatar, SiteFooter } from "@/components/SiteLinks";
+import { MakerCorner } from "@/components/SiteLinks";
 import { Button } from "@/components/ui/button";
 import {
   campusNow,
@@ -30,6 +30,19 @@ const BLOCK_PARAM = "block";
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** "Now" mode re-reads the clock this often. */
 const REFRESH_MS = 30_000;
+/** The time select's value for "now" mode; every other option is a slot's `HH:MM`. */
+const NOW_VALUE = "now";
+/** Minutes between the time select's slots. */
+const SLOT_MINUTES = 15;
+/** Every slot from opening to the last one before close (09:30 … 16:15), from CONFIG. */
+const TIME_SLOTS: readonly string[] = Array.from(
+  {
+    length: Math.ceil(
+      (toMinutes(CONFIG.campusClose) - toMinutes(CONFIG.campusOpen)) / SLOT_MINUTES,
+    ),
+  },
+  (_, i) => toHHMM(toMinutes(CONFIG.campusOpen) + i * SLOT_MINUTES),
+);
 
 // Our own API is trusted (ADR 0001), so the shape checks below are cheap structural
 // checks, not a schema library in the bundle.
@@ -338,7 +351,8 @@ export function App() {
     // the entry chunk) throws in development. Use `m.*` inside.
     <LazyMotion features={loadMotionFeatures} strict>
       <MotionConfig reducedMotion="user">
-        <div className="mx-auto flex min-h-dvh w-full max-w-column flex-col px-5 sm:px-6">
+        {/* Bottom padding: the corner group's 16 px offset + 56 px avatar + a 16 px gap. */}
+        <div className="mx-auto flex min-h-dvh w-full max-w-column flex-col px-5 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6">
           <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-border border-b">
             <h1 className="flex items-baseline gap-0.5 font-semibold font-serif text-display-sm">
               Thikana
@@ -357,7 +371,7 @@ export function App() {
             )}
           </header>
 
-          <main ref={mainRef} aria-busy={screen.kind === "loading"} className="flex-1 pt-10 pb-16">
+          <main ref={mainRef} aria-busy={screen.kind === "loading"} className="flex-1 pt-10">
             {screen.kind === "loading" &&
               (screen.blockId || (!screen.index && hasBlockHint()) ? (
                 <BlockSkeleton index={screen.index} />
@@ -393,8 +407,7 @@ export function App() {
             )}
           </main>
 
-          <SiteFooter />
-          <MakerAvatar />
+          <MakerCorner />
         </div>
       </MotionConfig>
     </LazyMotion>
@@ -443,7 +456,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
   const now = useNow(REFRESH_MS);
   // null follows the clock ("now" mode); a number is a picked minute of today.
   const [picked, setPicked] = useState<number | null>(null);
-  const timeInput = useRef<HTMLInputElement>(null);
+  const timeSelect = useRef<HTMLSelectElement>(null);
 
   // The day is always today on campus (IST), whatever the phone's own zone.
   const campus = campusNow(now);
@@ -455,10 +468,10 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
   const later = laterRooms(file, campus.day, at);
   const count = file.rooms.length;
 
-  /** `null` follows the clock again. The Now and See buttons go away, so focus moves to the time input. */
-  const showTime = (minutes: number | null) => {
-    setPicked(minutes);
-    timeInput.current?.focus();
+  /** "See 09:30" picks the opening slot; the button goes away, so focus moves to the select. */
+  const seeOpening = () => {
+    setPicked(toMinutes(CONFIG.campusOpen));
+    timeSelect.current?.focus();
   };
 
   return (
@@ -476,30 +489,23 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
 
       <div className="flex flex-col gap-4">
         <h3 className="font-serif text-display-sm">{timeHeading(open, picked !== null, time)}</h3>
-        <div className="flex items-center gap-2">
-          <input
-            ref={timeInput}
-            type="time"
-            aria-label="Check another time"
-            value={time}
-            onChange={(e) => {
-              // Partial or cleared input keeps the last good time; Now is the reset.
-              const minutes = parseHHMM(e.currentTarget.value);
-              if (minutes !== null) setPicked(minutes);
-            }}
-            className={TIME_INPUT_CLASS}
-          />
-          {/* Always laid out so it never shifts the row; hidden from everyone in now mode. */}
-          <Button
-            variant="outline"
-            onClick={() => showTime(null)}
-            aria-hidden={picked === null || undefined}
-            tabIndex={picked === null ? -1 : undefined}
-            className={cn(picked === null && "invisible")}
-          >
-            Now
-          </Button>
-        </div>
+        <select
+          ref={timeSelect}
+          aria-label="Time"
+          value={picked === null ? NOW_VALUE : toHHMM(picked)}
+          onChange={(e) => {
+            const { value } = e.currentTarget;
+            setPicked(value === NOW_VALUE ? null : parseHHMM(value));
+          }}
+          className={TIME_SELECT_CLASS}
+        >
+          <option value={NOW_VALUE}>{`Now · ${toHHMM(campus.minutes)}`}</option>
+          {TIME_SLOTS.map((slot) => (
+            <option key={slot} value={slot}>
+              {slot}
+            </option>
+          ))}
+        </select>
       </div>
 
       {open ? (
@@ -511,12 +517,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
           nextFree={nextFree}
         />
       ) : (
-        <CampusClosed
-          day={campus.day}
-          at={at}
-          picked={picked !== null}
-          onSeeOpen={() => showTime(toMinutes(CONFIG.campusOpen))}
-        />
+        <CampusClosed day={campus.day} at={at} picked={picked !== null} onSeeOpen={seeOpening} />
       )}
 
       <FreshnessFooter updatedAt={file.updatedAt} now={now} />
@@ -524,13 +525,13 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
   );
 }
 
-// Native time input dressed as an outline control: 44 px, hairline, muted on hover
-// and press, global clay focus ring. 16 px text stops iOS from zooming on focus.
-const TIME_INPUT_CLASS = cn(
-  "h-11 w-36 cursor-pointer appearance-none rounded-lg border border-border bg-card px-3.5 text-base text-foreground tabular-nums",
+// Native select dressed as an outline control: 44 px, hairline, muted on hover and press,
+// global clay focus ring. 16 px text stops iOS from zooming on focus. `time-select` in
+// src/index.css adds the chevron and, where supported, the styled base-select popup.
+const TIME_SELECT_CLASS = cn(
+  "time-select h-11 w-40 cursor-pointer rounded-lg border border-border bg-card text-base text-foreground tabular-nums",
   "transition-[background-color,border-color] duration-150 ease-out [-webkit-tap-highlight-color:transparent]",
   "hover:border-border-strong hover:bg-muted active:bg-muted",
-  "[&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-55 [&::-webkit-date-and-time-value]:text-left",
 );
 
 const PICKER_RUN_SIZES = [3, 5, 8]; // CU's A, B and D blocks: the real layout, so no shift.
