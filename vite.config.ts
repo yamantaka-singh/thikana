@@ -43,7 +43,7 @@ export default defineConfig({
         // App shell, icons and the self-hosted woff2 fonts, so the app opens offline.
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
         // Never answer API calls or Void's internal endpoints with the app shell.
-        navigateFallbackDenylist: [/^\/api\//, /^\/__void\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/__void\//, /\.txt$/],
         clientsClaim: true,
         skipWaiting: true,
         runtimeCaching: [

@@ -917,10 +917,6 @@ describe("App: loading and focus", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// T14: Suggestions link, floating maker avatar, search and answer-engine metadata
-// ---------------------------------------------------------------------------
-
 describe("App: Suggestions link and maker avatar", () => {
   function expectSuggestions() {
     const link = screen.getByRole("link", { name: /^Suggestions/ });
