@@ -90,20 +90,27 @@
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Source Serif 4 Variable", ui-serif, Georgia, serif;
 
-  /* Type scale (DIRECTION.md § Type). body 16/24 and small 14/20 are Tailwind's base/sm. */
-  --text-display-xl: 2.5rem;
-  --text-display-xl--line-height: 2.75rem;
+  /* Type scale (DIRECTION.md § Type): size = 16 px × φ^(n/2), φ = 1.618, so whole steps
+     are golden ratios and √φ half-steps fill the gaps. Line-heights sit on a 2 px grid.
+     Tailwind's `sm` and `base` are redefined as the scale's small and body steps; they
+     set no weight or tracking, so a parent's `font-semibold` still reaches them. */
+  --text-display-xl: 2.618rem; /* φ²: 41.89 / 46 px */
+  --text-display-xl--line-height: 2.875rem;
   --text-display-xl--letter-spacing: -0.02em;
   --text-display-xl--font-weight: 500;
-  --text-display-lg: 1.875rem;
-  --text-display-lg--line-height: 2.25rem;
+  --text-display-lg: 1.618rem; /* φ: 25.89 / 30 px */
+  --text-display-lg--line-height: 1.875rem;
   --text-display-lg--letter-spacing: -0.015em;
   --text-display-lg--font-weight: 500;
-  --text-display-sm: 1.375rem;
-  --text-display-sm--line-height: 1.75rem;
+  --text-display-sm: 1.272rem; /* √φ: 20.35 / 24 px */
+  --text-display-sm--line-height: 1.5rem;
   --text-display-sm--letter-spacing: -0.01em;
   --text-display-sm--font-weight: 500;
-  --text-label: 0.75rem;
+  --text-base: 1rem; /* φ⁰: 16 / 26 px (≈ φ line-height) */
+  --text-base--line-height: 1.625rem;
+  --text-sm: 0.887rem; /* φ^-0.25: 14.19 / 22 px */
+  --text-sm--line-height: 1.375rem;
+  --text-label: 0.786rem; /* φ^-0.5: 12.58 / 16 px */
   --text-label--line-height: 1rem;
   --text-label--letter-spacing: 0.06em;
   --text-label--font-weight: 500;
@@ -158,6 +165,9 @@
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    /* Unsized text is body: 16 px on a 26 px (≈ φ) line. */
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
     /* Tabular figures everywhere: times and counts never jitter. */
     font-variant-numeric: tabular-nums;
   }

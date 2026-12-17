@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { HandCircle } from "./HandCircle";
 
 // One geometry for real rows and skeleton rows, so loading never shifts the page.
-// 72 px: a 28 px serif id over a 20 px floor line, with 12 px above and below.
+// 72 px: a 24 px serif id line over a 22 px floor line, with 13 px above and below.
 const ROW_CLASS =
   "grid h-18 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-border border-b";
 

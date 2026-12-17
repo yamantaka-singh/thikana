@@ -5,14 +5,18 @@
 ## Type
 Source Serif 4 Variable (display: block ids and names, the big time). Inter Variable (all UI). Latin subset only. **Every number and time uses tabular figures** (`tabular-nums`, set on `body`).
 
-| Role | Font | Size / line-height | Tracking | Weight |
-|---|---|---|---|---|
-| display-xl (block name, the time) | Serif | 40 / 44 px | -0.02em | 500 |
-| display-lg (screen heading) | Serif | 30 / 36 px | -0.015em | 500 |
-| display-sm (wordmark, picker ids) | Serif | 22 / 28 px | -0.01em | 500 |
-| body | Inter | 16 / 24 px | 0 | 400 |
-| small | Inter | 14 / 20 px | 0 | 400–500 |
-| label (group letters, meta) | Inter | 12 / 16 px | +0.06em | 500, muted |
+**Golden-ratio scale:** every size is 16 px × φ^(n/2) (φ = 1.618). Whole steps give a φ hierarchy, and √φ half-steps keep phone sizes readable because no jump between neighbours is wider than 1.272×. Line-heights sit on a 2 px grid; body uses 26 px, close to 16 × φ.
+
+| Role | Token | Step | Font | Size / line-height | Tracking | Weight |
+|---|---|---|---|---|---|---|
+| display-xl (block name, the time) | `text-display-xl` | φ² | Serif | 41.89 / 46 px | -0.02em | 500 |
+| display-lg (screen heading, error heading) | `text-display-lg` | φ | Serif | 25.89 / 30 px | -0.015em | 500 |
+| display-sm (wordmark, picker ids, room ids, free-until time) | `text-display-sm` | √φ (φ^0.5) | Serif | 20.35 / 24 px | -0.01em | 500 |
+| body (UI, inputs; never below 16 px) | `text-base`, unsized text | 1 (φ⁰) | Inter | 16 / 26 px | 0 | 400 |
+| small (floor, duration, footer, buttons) | `text-sm` | φ^-0.25 | Inter | 14.19 / 22 px | 0 | 400–500 |
+| label (group letters, meta) | `text-label` | φ^-0.5 | Inter | 12.58 / 16 px | +0.06em | 500, muted |
+
+φ^1.5 (32.93 px) is free for a role that needs it. Use no size outside this table.
 
 Headings use `text-wrap: balance` and copy uses `text-wrap: pretty`. Paragraphs are at most 36ch wide.
 
