@@ -127,6 +127,15 @@
   --animate-skeleton: skeleton 1.6s var(--ease-swap) infinite;
   /* The library card's "Shh.": one 560 ms wobble, like a librarian's finger. Never repeats. */
   --animate-shh: shh 560ms var(--ease-swap) 1;
+  /* The install invite arrives after the page has loaded: one row-like enter, never again. */
+  --animate-invite-in: invite-in 320ms var(--ease-enter) 1;
+
+  @keyframes invite-in {
+    from {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
 
   @keyframes shh {
     0%,

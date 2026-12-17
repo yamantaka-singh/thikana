@@ -4,6 +4,10 @@ import { createRoot } from "react-dom/client";
 import { App } from "@/App";
 import { startAnalytics } from "@/analytics";
 import "@/index.css";
+import { captureInstallPrompt } from "@/lib/installPrompt";
+
+// Before anything else: Chromium may offer to install before the invite has loaded.
+captureInstallPrompt();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root element missing from index.html");

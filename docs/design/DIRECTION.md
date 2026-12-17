@@ -95,6 +95,18 @@ While the feed is the made-up sample timetable (`CONFIG.sampleData`, true until 
 - **Picker:** one 14 px muted line under the intro, "Sample timetable for now: check the door." The picker skeleton gets a matching 12 px bar.
 - **Off switch:** `CONFIG.sampleData = false` removes both, with the `noindex` meta and the "sample" wording in `index.html` and `public/llms.txt` (a test fails while the meta and the flag disagree).
 
+## Install invite
+One calm invite to put Thikana on the home screen (it opens like an app and works offline). It is never a banner, a modal or a toast, and it never comes back after the student answers it.
+- **When:** only on the block screen, so a student sees it once they have opened a block (a tap or a remembered block), never on the picker. Never when Thikana already runs installed (`display-mode: standalone` or iOS's `navigator.standalone`). Never again after "Not now" or after answering the browser's own prompt: one localStorage key, `thikana:install-dismissed`. `inviteKind` in `src/lib/install.ts` is the one place that decides.
+- **Where:** the last thing on the block screen, 32 px under the freshness footer, inside the column, so nothing above it shifts when it arrives and the corner group's fade never covers it at the end of the scroll.
+- **Look:** a white `--card` tile with the hairline border and 10 px radius, 20 px padding. On the left the home-screen icon itself (`/pwa-64x64.png`, 40 px, 10 px radius, hairline), so the student sees what they would get; beside it "Install Thikana" in serif display-sm and "Opens like an app, works offline." in small muted text.
+- **Chromium and Android** (the browser handed over its `beforeinstallprompt`, which `src/main.tsx` stores at startup and keeps from showing the browser's own infobar): a clay "Install" button that opens the browser's install dialog, then a quiet ghost "Not now" in muted text. Either answer ends the invite.
+- **iOS and iPadOS Safari** (no install event): no Install button. One small line instead, "Tap **Share** [share glyph in clay], then **Add to Home Screen**.", then "Not now". Other iOS browsers and in-app web views show nothing.
+- **Elsewhere** (desktop Firefox, Safari on a Mac, any browser without the event): nothing.
+- **Accessibility:** a `section` named by its title, no live region and no focus on arrival, so it is met in reading order. Real buttons, 44 px tall. When the focused invite goes away, focus moves to the block heading (without scrolling).
+- **Motion:** it arrives with the row enter (opacity plus 6 px rise, 320 ms, enter easing), only under `prefers-reduced-motion: no-preference`; otherwise it simply appears.
+- **Budget:** only the event catcher and the slot sit in the entry chunk; the card and its rules are their own chunk, fetched after the page has loaded (like Motion's features).
+
 ## Time select
 One native `<select>` sets the time (the level select beside it is described below); there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".
 - **Options:** first "Now" (value `now`; the heading above names the live time), then the lecture period starts in `CONFIG.periodStarts` (09:30, 10:20, 11:10, 12:10, 13:00, 13:55, 14:45, 15:35), labelled `HH:MM`. The slots come from `CONFIG`, never typed out in the component. "Now" follows the clock; a slot fixes the time.

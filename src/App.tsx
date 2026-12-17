@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom";
 import { BlockPicker, PICKER_ROW_CLASS } from "@/components/BlockPicker";
 import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
+import { InstallSlot } from "@/components/InstallSlot";
 import { isLibrary, LibraryCard, withLibrary } from "@/components/Library";
 import {
   afterPageLoad,
@@ -555,6 +556,9 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
       )}
 
       <FreshnessFooter updatedAt={file.updatedAt} now={now} />
+
+      {/* Last on the screen, so it never shifts what is above it; loads after the page. */}
+      <InstallSlot />
     </section>
   );
 }
