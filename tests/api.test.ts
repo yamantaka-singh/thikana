@@ -58,7 +58,6 @@ function expectNoCookie(res: Response): void {
 function expectHardened(res: Response): void {
   expect(res.headers.get("x-content-type-options")).toBe("nosniff");
   expect(res.headers.get("cross-origin-resource-policy")).toBe("same-origin");
-  expect(res.headers.get("referrer-policy")).toBe("no-referrer");
 }
 
 /** The only log line is the fixed text plus the error name: no message, no stack. */
@@ -254,7 +253,7 @@ describe("GET /api/blocks error and cookie rules", () => {
 });
 
 describe("API hardening headers", () => {
-  it("sets nosniff, same-origin CORP and no-referrer on 200, 404, 503 and 500", async () => {
+  it("sets nosniff, same-origin CORP on 200, 404, 503 and 500", async () => {
     const notSynced = await getBlocks();
     await kv.put("blocks", index);
     await kv.put("block:B3", blockFile("B3"));

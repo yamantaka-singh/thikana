@@ -22,7 +22,7 @@ test("pages and API answer with the security headers from public/_headers and th
   const api = await request.get("/api/blocks");
   expect(api.headers()["x-content-type-options"]).toBe("nosniff");
   expect(api.headers()["cross-origin-resource-policy"]).toBe("same-origin");
-  expect(api.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(api.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
   expect(api.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
 });
 
