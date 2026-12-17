@@ -18,6 +18,7 @@
     "e2e": "playwright test",
     "serve:e2e": "node scripts/serve-seeded.mjs",
     "size": "size-limit",
+    "gen:fixtures": "node scripts/gen-fixtures.mjs",
     "lhci": "lhci autorun"
   },
   "dependencies": {

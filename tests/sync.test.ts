@@ -134,11 +134,13 @@ describe("fixtures", () => {
     for (const block of raw.index.blocks) expect(block.name).toBe(`Block ${block.id}`);
   });
 
-  it("uses only valid ids, 4-6 rooms per block and days 1-6", () => {
+  it("uses only valid ids, 5 levels of 15 rooms per block and days 1-6", () => {
     for (const file of raw.files) {
       expect(file.block).toMatch(BLOCK_ID);
-      expect(file.rooms.length).toBeGreaterThanOrEqual(4);
-      expect(file.rooms.length).toBeLessThanOrEqual(6);
+      expect(file.rooms).toHaveLength(75);
+      for (const floor of [0, 1, 2, 3, 4]) {
+        expect(file.rooms.filter((r) => r.floor === floor)).toHaveLength(15);
+      }
       for (const room of file.rooms) expect(room.id).toMatch(new RegExp(`^${file.block}-\\d{3}$`));
     }
     for (const room of rooms) expect(room.id).toMatch(ROOM_ID);
