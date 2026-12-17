@@ -271,7 +271,7 @@ Input: a `BlockFile`, a day, and a time `t` in minutes since midnight, IST.
 
 1. For each room, collect that day's `busy` intervals.
 2. The room is **busy** if any interval has `start <= t < end`. Otherwise it is **free**.
-3. **Free until** is the smallest interval `start` greater than `t`. If there is none, it is the `CAMPUS_CLOSE` constant (default `18:00`, to be confirmed with IT).
+3. **Free until** is the smallest interval `start` greater than `t`. If there is none, it is campus close. The campus hours are in `src/config.ts`: open 09:30 to 16:30, Monday to Saturday, closed on Sunday. Nothing is listed outside those hours.
 4. Drop rooms where free-until minus `t` is less than 15 minutes.
 5. Sort by free-until, latest first, then by room id.
 
