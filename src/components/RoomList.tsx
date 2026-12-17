@@ -101,7 +101,7 @@ export function RoomList({ rooms, at, picked, nextFree, later = [] }: RoomListPr
 type FreeListProps = { rooms: readonly FreeRoom[]; at: number; picked: boolean; still: boolean };
 
 function FreeList({ rooms, at, picked, still }: FreeListProps) {
-  const bestTitle = picked ? `Best at ${toHHMM(at)}` : "Best right now";
+  const bestTitle = picked ? `Free longest at ${toHHMM(at)}` : "Free longest";
   return (
     // `relative`: popLayout lifts leaving rows out of the flow, positioned against the list.
     <ul aria-label="Free rooms" className="relative">

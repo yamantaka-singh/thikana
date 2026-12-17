@@ -43,7 +43,7 @@ const roomIdOf = (row: HTMLElement | undefined) =>
 afterEach(cleanup);
 
 describe("RoomList", () => {
-  it("now mode: the best room is a 'Best right now' card, the rest keep their labels", () => {
+  it("now mode: the best room is a 'Free longest' card, the rest keep their labels", () => {
     render(
       <RoomList
         rooms={freeRooms(B3, THURSDAY, MORNING)}
@@ -54,29 +54,29 @@ describe("RoomList", () => {
     );
 
     expect(rowLabels()).toEqual([
-      "Best right now: B3-204, floor 2, free for the rest of the day",
+      "Free longest: B3-204, floor 2, free for the rest of the day",
       "B3-102, floor 1, free until 14:40",
       "B3-101, floor 1, free until 13:00",
     ]);
     const [card] = rows();
-    expect(within(card as HTMLElement).getByText("Best right now").className).toContain(
+    expect(within(card as HTMLElement).getByText("Free longest").className).toContain(
       "text-primary",
     );
   });
 
-  it("picked mode: the card reads 'Best at HH:MM' for the picked time", () => {
+  it("picked mode: the card reads 'Free longest at HH:MM' for the picked time", () => {
     render(
       <RoomList rooms={freeRooms(B3, THURSDAY, AFTERNOON)} at={AFTERNOON} picked nextFree={null} />,
     );
 
     expect(rowLabels()).toEqual([
-      "Best at 14:00: B3-101, floor 1, free for the rest of the day",
+      "Free longest at 14:00: B3-101, floor 1, free for the rest of the day",
       "B3-204, floor 2, free for the rest of the day",
       "B3-205, floor 2, free until 15:00",
       "B3-102, floor 1, free until 14:40",
     ]);
-    expect(within(rows()[0] as HTMLElement).getByText("Best at 14:00")).toBeTruthy();
-    expect(screen.queryByText("Best right now")).toBeNull();
+    expect(within(rows()[0] as HTMLElement).getByText("Free longest at 14:00")).toBeTruthy();
+    expect(screen.queryByText("Free longest")).toBeNull();
   });
 
   it("a rest-of-day best room shows campus close and '(rest of day)', one step larger", () => {
@@ -129,7 +129,7 @@ describe("RoomList", () => {
     const rooms: FreeRoom[] = [{ id: "A1-001", floor: 0, freeUntil: "13:00", restOfDay: false }];
     render(<RoomList rooms={rooms} at={toMinutes("12:00")} picked={false} nextFree={null} />);
 
-    expect(rowLabels()).toEqual(["Best right now: A1-001, ground floor, free until 13:00"]);
+    expect(rowLabels()).toEqual(["Free longest: A1-001, ground floor, free until 13:00"]);
     expect(rows()[0]?.hasAttribute("data-best")).toBe(true);
     expect(screen.getByText("Ground floor")).toBeTruthy();
     expect(rows()[0]?.textContent).toContain("(1h)");
@@ -163,7 +163,7 @@ describe("RoomList", () => {
     );
 
     expect(rowLabels()).toEqual([
-      "Best at 14:00: B3-101, floor 1, free for the rest of the day",
+      "Free longest at 14:00: B3-101, floor 1, free for the rest of the day",
       "B3-204, floor 2, free for the rest of the day",
       "B3-205, floor 2, free until 15:00",
       "B3-102, floor 1, free until 14:40",

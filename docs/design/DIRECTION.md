@@ -49,11 +49,13 @@ Clay text never sits on a background darker than `muted`.
 - **`prefers-reduced-motion: reduce`:** no transforms, no pulse, colour changes are instant.
 
 ## Best room
+
+Labelled "Free longest", not "Best": Thikana does not know the student's own timetable (no login), so the card promotes the longest free stretch from the chosen time and claims nothing more.
 The first free room (the list is sorted best first) is promoted by type and layout, not decoration.
 - **Card:** the list's first `<li>`, a white `--card` tile with the hairline border and 10 px radius, 104 px tall, 20 px side padding, 16 px above the remaining rows. A 2 px clay rule runs down its left edge, inside the card, full height.
-- **Inside:** a clay label in label caps, "Best right now" (following the clock) or "Best at HH:MM" (picked time). Under it the room id in serif display-lg and the floor in small muted text. On the right, "free until" in small muted text plus the time in serif display-lg, with the duration under it; rest of day shows the campus close time plus "(rest of day)". This is the same structure as the other rows, one step larger.
+- **Inside:** a clay label in label caps, "Free longest" (following the clock) or "Free longest at HH:MM" (picked time). Under it the room id in serif display-lg and the floor in small muted text. On the right, "free until" in small muted text plus the time in serif display-lg, with the duration under it; rest of day shows the campus close time plus "(rest of day)". This is the same structure as the other rows, one step larger.
 - **Rows below** stay as they are, with a hairline above the first one. One free room shows only the card. No "Also free" heading: the card's white surface already separates it.
-- **Accessible name:** "Best right now: B3-205, floor 2, free until 14:00" (or "Best at 11:52: …", "…, free for the rest of the day"). Other rows keep their plain labels.
+- **Accessible name:** "Free longest: B3-205, floor 2, free until 14:00" (or "Free longest at 11:52: …", "…, free for the rest of the day"). Other rows keep their plain labels.
 - **Motion:** none of its own. When the best room changes, the old card leaves and the new one enters like any row.
 - **Loading:** the skeleton's first row uses the card's exact class, so loading to loaded never shifts.
 
