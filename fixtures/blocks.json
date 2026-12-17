@@ -1,0 +1,68 @@
+{
+  "blocks": [
+    {
+      "id": "A1",
+      "name": "Block A1"
+    },
+    {
+      "id": "A2",
+      "name": "Block A2"
+    },
+    {
+      "id": "A3",
+      "name": "Block A3"
+    },
+    {
+      "id": "B1",
+      "name": "Block B1"
+    },
+    {
+      "id": "B2",
+      "name": "Block B2"
+    },
+    {
+      "id": "B3",
+      "name": "Block B3"
+    },
+    {
+      "id": "B4",
+      "name": "Block B4"
+    },
+    {
+      "id": "B5",
+      "name": "Block B5"
+    },
+    {
+      "id": "D1",
+      "name": "Block D1"
+    },
+    {
+      "id": "D2",
+      "name": "Block D2"
+    },
+    {
+      "id": "D3",
+      "name": "Block D3"
+    },
+    {
+      "id": "D4",
+      "name": "Block D4"
+    },
+    {
+      "id": "D5",
+      "name": "Block D5"
+    },
+    {
+      "id": "D6",
+      "name": "Block D6"
+    },
+    {
+      "id": "D7",
+      "name": "Block D7"
+    },
+    {
+      "id": "D8",
+      "name": "Block D8"
+    }
+  ]
+}
