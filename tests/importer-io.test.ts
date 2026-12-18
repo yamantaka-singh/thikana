@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,11 +7,14 @@ import { importFeed, type KvEntry, SyncFailure, safeError, toKvEntries } from ".
 import {
   type Fetch,
   fetchPrevious,
+  loadFeedFile,
   loadFixtures,
+  MAX_FEED_BYTES,
   MAX_PREVIOUS_CHARS,
   PREVIOUS_TIMEOUT_MS,
   seedEntries,
   siteOrigin,
+  staleBlockKeys,
   syncToFile,
 } from "../shared/importer-io";
 
@@ -70,6 +73,10 @@ async function writeFeed(dir: string, feed: ReturnType<typeof smallFeed>): Promi
   }
 }
 
+async function writeFeedFile(feed: unknown): Promise<void> {
+  await writeFile(feedFile, JSON.stringify(feed));
+}
+
 /** What the live site serves after `feed` was stored: path → [status, body text]. */
 function siteServing(feed: ReturnType<typeof smallFeed>): Map<string, [number, string]> {
   const entries = toKvEntries(importFeed(feed, null, NOW.toISOString()));
@@ -92,13 +99,17 @@ function fetchFrom(routes: Map<string, [number, string]>) {
 
 let dir: string;
 let feedDir: string;
+let feedFile: string;
 let outFile: string;
+let deleteFile: string;
 const log = vi.fn<(line: string) => void>();
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "thikana-importer-"));
   feedDir = join(dir, "feed");
+  feedFile = join(feedDir, "feed.json");
   outFile = join(dir, "kv-bulk.json");
+  deleteFile = join(dir, "kv-delete.json");
   await mkdir(feedDir);
   log.mockReset();
   failRename.on = false;
@@ -160,7 +171,7 @@ describe("fetchPrevious", () => {
 
     const previous = await fetchPrevious(SITE, fetchMock, log);
 
-    expect(previous?.blockCount).toBe(2);
+    expect(previous?.blockIds).toEqual(["A1", "B3"]);
     expect([...(previous?.busyByBlock ?? [])]).toEqual([
       ["A1", 4],
       ["B3", 4],
@@ -224,7 +235,7 @@ describe("fetchPrevious", () => {
 
     const previous = await fetchPrevious(SITE, fetchFrom(routes), log);
 
-    expect(previous?.blockCount).toBe(2);
+    expect(previous?.blockIds).toEqual(["A1", "B3"]);
     expect(previous?.busyByBlock.size).toBe(0);
   });
 
@@ -255,63 +266,137 @@ describe("fetchPrevious", () => {
   });
 });
 
+describe("loadFeedFile", () => {
+  it("reads one { index, files } feed file", async () => {
+    await writeFeedFile(smallFeed(1));
+
+    const feed = await loadFeedFile(feedFile);
+
+    expect(feed.index).toEqual(smallFeed(1).index);
+    expect(feed.files).toHaveLength(2);
+  });
+
+  it("refuses a missing, oversized or malformed feed file with a fixed code", async () => {
+    await expect(loadFeedFile(join(dir, "none.json"))).rejects.toThrow(
+      new SyncFailure("feed_file_missing"),
+    );
+    await expect(loadFeedFile(feedDir)).rejects.toThrow(new SyncFailure("feed_file_missing"));
+
+    await writeFile(feedFile, "");
+    await truncate(feedFile, MAX_FEED_BYTES + 1);
+    await expect(loadFeedFile(feedFile)).rejects.toThrow(new SyncFailure("feed_file_too_large"));
+
+    for (const text of ["{not json", "null", "[]", '{"index":{}}', '{"index":{},"files":{}}']) {
+      await writeFile(feedFile, text);
+      await expect(loadFeedFile(feedFile)).rejects.toThrow(new SyncFailure("feed_file_invalid"));
+    }
+  });
+});
+
 describe("syncToFile", () => {
-  async function readBulk(): Promise<KvEntry[]> {
-    return JSON.parse(await readFile(outFile, "utf8")) as KvEntry[];
+  async function readJson<T>(file: string): Promise<T> {
+    return JSON.parse(await readFile(file, "utf8")) as T;
+  }
+
+  function sync(fetchMock: Fetch, extra: { allowShrink?: boolean; now?: Date } = {}) {
+    return syncToFile({
+      siteUrl: SITE,
+      feedFile,
+      outFile,
+      deleteFile,
+      fetch: fetchMock,
+      log,
+      ...extra,
+    });
+  }
+
+  /** smallFeed with only its first block. */
+  function oneBlockFeed(): ReturnType<typeof smallFeed> {
+    const feed = smallFeed(4);
+    return { index: { blocks: feed.index.blocks.slice(0, 1) }, files: feed.files.slice(0, 1) };
   }
 
   it("writes the wrangler bulk file: block keys, blocks, sync, JSON text values, owner-only", async () => {
-    await writeFeed(feedDir, smallFeed(4));
-    const fetchMock = fetchFrom(siteServing(smallFeed(4)));
+    await writeFeedFile(smallFeed(4));
 
-    const summary = await syncToFile({
-      siteUrl: SITE,
-      fixturesDir: feedDir,
-      outFile,
-      now: LATER,
-      fetch: fetchMock,
-      log,
-    });
+    const summary = await sync(fetchFrom(siteServing(smallFeed(4))), { now: LATER });
 
-    const bulk = await readBulk();
+    const bulk = await readJson<KvEntry[]>(outFile);
     expect(bulk.map((e) => e.key)).toEqual(["block:A1", "block:B3", "blocks", "sync"]);
     expect(Object.keys(bulk[0] ?? {})).toEqual(["key", "value"]);
     expect(JSON.parse(bulk[3]?.value ?? "")).toEqual({ ok: true, at: LATER.toISOString() });
     expect(JSON.parse(bulk[2]?.value ?? "").updatedAt).toBe(LATER.toISOString());
     expect(JSON.stringify(bulk)).not.toContain("PRIVATE-");
+    expect(await readJson(deleteFile)).toEqual([]);
     expect(summary).toEqual({
       keys: 4,
       bytes: (await stat(outFile)).size,
       regressionChecked: true,
+      staleKeys: 0,
     });
     expect((await stat(outFile)).mode & 0o077).toBe(0);
-    expect(await readdir(dir)).toEqual(["feed", "kv-bulk.json"]);
+    expect((await stat(deleteFile)).mode & 0o077).toBe(0);
+    expect(await readdir(dir)).toEqual(["feed", "kv-bulk.json", "kv-delete.json"]);
   });
 
-  it("on a first run (503) writes the file without the regression check", async () => {
-    await writeFeed(feedDir, smallFeed(1));
-    const fetchMock = fetchFrom(new Map([["/api/blocks", [503, "{}"]]]));
+  it("on a first run (503) writes the files without the regression check or stale keys", async () => {
+    await writeFeedFile(smallFeed(1));
 
-    const summary = await syncToFile({
-      siteUrl: SITE,
-      fixturesDir: feedDir,
-      outFile,
-      fetch: fetchMock,
-      log,
-    });
+    const summary = await sync(fetchFrom(new Map([["/api/blocks", [503, "{}"]]])));
 
     expect(summary.regressionChecked).toBe(false);
-    expect(await readBulk()).toHaveLength(4);
+    expect(summary.staleKeys).toBeNull();
+    expect(await readJson(outFile)).toHaveLength(4);
+    expect(await readJson(deleteFile)).toEqual([]);
+    expect(log).toHaveBeenCalledWith("sync: no live index to compare; kv-delete list is empty");
   });
 
-  it("a regression writes nothing and removes a stale bulk file", async () => {
+  it("a regression writes nothing and removes stale output files", async () => {
     await writeFile(outFile, "stale");
-    await writeFeed(feedDir, smallFeed(1));
-    const fetchMock = fetchFrom(siteServing(smallFeed(4)));
+    await writeFile(deleteFile, "stale");
+    await writeFeedFile(smallFeed(1));
 
-    const run = syncToFile({ siteUrl: SITE, fixturesDir: feedDir, outFile, fetch: fetchMock, log });
+    const run = sync(fetchFrom(siteServing(smallFeed(4))));
 
     await expect(run).rejects.toThrow(new SyncFailure("busy_dropped"));
+    expect(await readdir(dir)).toEqual(["feed"]);
+  });
+
+  it("refuses a feed with fewer blocks than the live site unless allowShrink is set", async () => {
+    await writeFeedFile(oneBlockFeed());
+
+    await expect(sync(fetchFrom(siteServing(smallFeed(4))))).rejects.toThrow(
+      new SyncFailure("block_count_dropped"),
+    );
+    expect(await readdir(dir)).toEqual(["feed"]);
+  });
+
+  it("allowShrink skips the shrink guards, logs it, and lists the dropped blocks for deletion", async () => {
+    await writeFeedFile(oneBlockFeed());
+
+    const summary = await sync(fetchFrom(siteServing(smallFeed(4))), { allowShrink: true });
+
+    expect((await readJson<KvEntry[]>(outFile)).map((e) => e.key)).toEqual([
+      "block:A1",
+      "blocks",
+      "sync",
+    ]);
+    expect(await readJson(deleteFile)).toEqual(["block:B3"]);
+    expect(summary).toMatchObject({ regressionChecked: false, staleKeys: 1 });
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/ALLOW_SHRINK=1.*SKIPPED/));
+  });
+
+  it("allowShrink still validates the feed", async () => {
+    const feed = oneBlockFeed();
+    const [first] = feed.files;
+    if (first?.busy[0]) first.busy[0].end = "09:00";
+    await writeFeedFile(feed);
+
+    const error = await sync(fetchFrom(siteServing(smallFeed(4))), { allowShrink: true }).catch(
+      (e: unknown) => e,
+    );
+
+    expect(safeError(error)).toMatch(/^SyncFailure:custom@files\.0\.busy\.0\.end/);
     expect(await readdir(dir)).toEqual(["feed"]);
   });
 
@@ -319,16 +404,11 @@ describe("syncToFile", () => {
     const feed = smallFeed(1);
     const [first] = feed.files;
     if (first?.busy[0]) first.busy[0].start = "PRIVATE-25:00";
-    await writeFeed(feedDir, feed);
-    const fetchMock = fetchFrom(new Map([["/api/blocks", [503, "{}"]]]));
+    await writeFeedFile(feed);
 
-    const error = await syncToFile({
-      siteUrl: SITE,
-      fixturesDir: feedDir,
-      outFile,
-      fetch: fetchMock,
-      log,
-    }).catch((e: unknown) => e);
+    const error = await sync(fetchFrom(new Map([["/api/blocks", [503, "{}"]]]))).catch(
+      (e: unknown) => e,
+    );
 
     expect(safeError(error)).toMatch(/^SyncFailure:invalid_format@files\.0\.busy\.0\.start/);
     expect(safeError(error)).not.toContain("PRIVATE");
@@ -336,14 +416,19 @@ describe("syncToFile", () => {
   });
 
   it("a failed write leaves no partial file behind", async () => {
-    await writeFeed(feedDir, smallFeed(1));
-    const fetchMock = fetchFrom(new Map([["/api/blocks", [503, "{}"]]]));
+    await writeFeedFile(smallFeed(1));
     failRename.on = true;
 
-    const run = syncToFile({ siteUrl: SITE, fixturesDir: feedDir, outFile, fetch: fetchMock, log });
-
-    await expect(run).rejects.toThrow();
+    await expect(sync(fetchFrom(new Map([["/api/blocks", [503, "{}"]]])))).rejects.toThrow();
     expect(await readdir(dir)).toEqual(["feed"]);
+  });
+});
+
+describe("staleBlockKeys", () => {
+  it("lists the live blocks the new index drops, in the live order", () => {
+    const previous = { blockIds: ["A1", "B3", "C2"], busyByBlock: new Map<string, number>() };
+    expect(staleBlockKeys(previous, ["B3"])).toEqual(["block:A1", "block:C2"]);
+    expect(staleBlockKeys(previous, ["A1", "B3", "C2", "D9"])).toEqual([]);
   });
 });
 

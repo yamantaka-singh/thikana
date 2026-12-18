@@ -1,15 +1,24 @@
 // Tunable campus constants. Times are campus local time (Asia/Kolkata).
 export const CONFIG = {
-  /** First minute lecture halls are open, `HH:MM`. Source: "college time is 9:30 am to 4:30 pm". */
+  /**
+   * First minute lecture halls are open, `HH:MM`: the start of period 1. Source: the aSc timetable
+   * PDF's period header (user: "Use the PDF times").
+   */
   campusOpen: "09:30",
-  /** The minute they close, `HH:MM`: nothing is free from here on. Same source as `campusOpen`. */
-  campusClose: "16:30",
+  /** The minute they close, `HH:MM`: the end of period 8; nothing is free from here on. Same source. */
+  campusClose: "16:25",
   /** Days the campus is shut all day, numbered like `campusNow` (1 = Mon … 7 = Sun). Source: "also closed on sundays". */
   closedDays: [7] as number[],
-  /** Lecture period start times, `HH:MM`: the time select's options after "Now". Source: user, "the dropdown only needs 9:30, 10:20, 11:10, 12:10, 1:00, 1:55, 2:45, 3:35". */
-  periodStarts: ["09:30", "10:20", "11:10", "12:10", "13:00", "13:55", "14:45", "15:35"],
+  /**
+   * Lecture period start times, `HH:MM`: the time select's options after "Now". Source: the aSc
+   * timetable PDF's period header (9:30-10:20, 10:20-11:10, 11:20-12:10, 12:10-13:00,
+   * 13:05-13:55, 13:55-14:45, 14:45-15:35, 15:35-16:25); user: "Use the PDF times".
+   */
+  periodStarts: ["09:30", "10:20", "11:20", "12:10", "13:05", "13:55", "14:45", "15:35"],
   /**
    * The campuses the home page tabs switch between, in tab order; the first is the default.
+   * Only campuses with at least one block in the index get a tab, and with one such campus
+   * there are no tabs at all (user: "Hide them").
    * A block belongs to the campus with the longest `idPrefix` its id starts with: ids starting
    * `E` are Adesh, everything else is main. Source: user, "dd1 and dd2 are in main campus rest
    * you can name adesh campus blocks as e blocks" (correcting the first brief, which put every
@@ -23,13 +32,14 @@ export const CONFIG = {
   ] as const,
   /**
    * D6 is the library, not a lecture block: the feed has no file for it, but the picker keeps
-   * its tile (after `after`) and tapping it shows a joke instead of rooms. Source: user,
-   * "remove d6 it is star library ... a good developer joke when someone clicks d6".
+   * its tile in the D row, in number order, and tapping it shows a joke instead of rooms. The
+   * tile appears only while the index has a D block. Source: user, "remove d6 it is star
+   * library ... a good developer joke when someone clicks d6".
    */
-  library: { id: "D6", name: "Block D6, library", after: "D5" },
+  library: { id: "D6", name: "Block D6, library" },
   /**
-   * True while the feed is the made-up sample timetable (fixtures/, 24 blocks x 105 rooms), not
-   * the real Chandigarh University schedule. While true the block screen and the picker say so,
+   * True while the feed is the made-up sample timetable (fixtures/, 27 blocks), not the real
+   * timetable (now D2 and D3 from the university's aSc PDF, scripts/pdf-to-feed.py). While true the block screen and the picker say so,
    * and index.html carries `<meta name="robots" content="noindex">`. Source: user chose "banner +
    * noindex" for the first deploy, then "turn it off the sample data banner" (2026-12-18), with the
    * sample feed still live. The description, FAQ and llms.txt still say the data is a sample until

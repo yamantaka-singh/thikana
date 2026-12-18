@@ -1,0 +1,419 @@
+#!/usr/bin/env python3
+"""Turn an aSc Timetables room PDF (one page per room) into Thikana's raw feed.
+
+    python3 -I scripts/pdf-to-feed.py <timetable.pdf> <out.json>
+    npm run pdf:feed -- <timetable.pdf> <out.json>
+
+Reads the PDF's text layer with `pdftotext -bbox` and renders each page with
+`pdftoppm -r 72` (1 pixel = 1 point) to see the grid lines: two adjacent periods
+with no vertical line between them in a day's row are one merged class. Writes
+the raw feed that `FEED_FILE=<out.json> npm run sync:kv` imports
+(shared/importer.ts RawFeed): block index, rooms with floor and kind, busy slots.
+
+Privacy: it never emits faculty names, staff ids, sections or subjects; a cell
+only counts as "has text" or "empty". Keep the PDF and the output outside the
+repo. Standard library only (run with `python3 -I`); needs poppler on PATH or in
+/opt/homebrew/bin. Exits 1 with one line on stderr when a page cannot be read.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional, Sequence
+
+PERIODS = 8
+DAYS = {"Mo": 1, "Tu": 2, "We": 3, "Th": 4, "Fr": 5, "Sa": 6}
+ONLINE_TITLE = "Online"
+ROOM_KINDS = {"": "lecture", "T": "lecture", "LAB": "lab", "SS LAB": "lab"}
+ROOM_TOKEN = re.compile(r"^(\d)\d{2}(?:-[A-Z])?$")
+BLOCK_TOKEN = re.compile(r"^[A-Z]{1,2}\d{1,2}$")
+TIME_RANGE = re.compile(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$")
+
+# Title words are much taller than anything else above the period numbers.
+MIN_TITLE_HEIGHT = 20.0
+# A pixel this dark (0-255 grey) is ink.
+DARK_LEVEL = 128
+# A boundary is a drawn line when this share of its pixels down a row band is ink.
+LINE_INK_RATIO = 0.9
+# Look this share of a column pitch either side of the expected boundary.
+LINE_SEARCH_RATIO = 0.1
+# Check lines over this share of a row pitch, clear of the horizontal rules.
+ROW_BAND_RATIO = 0.8
+# Header numbers and day labels must be evenly spaced within this tolerance.
+PITCH_TOLERANCE = 0.15
+MAX_PAGES = 500
+MAX_WORDS_PER_PAGE = 5000
+TOOL_TIMEOUT_S = 120
+
+
+class ConvertError(Exception):
+    """A page (or the input) cannot be converted. The message has no cell text."""
+
+
+@dataclass(frozen=True)
+class Word:
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    text: str
+
+    @property
+    def cx(self) -> float:
+        return (self.x0 + self.x1) / 2
+
+    @property
+    def cy(self) -> float:
+        return (self.y0 + self.y1) / 2
+
+
+@dataclass(frozen=True)
+class Title:
+    block: str
+    room: str
+    kind: str
+
+
+@dataclass(frozen=True)
+class Image:
+    width: int
+    height: int
+    pixels: bytes
+
+    def dark(self, x: int, y: int) -> bool:
+        return self.pixels[y * self.width + x] < DARK_LEVEL
+
+
+# --- title, ids and floors -------------------------------------------------
+
+
+def parse_title(title: str) -> Optional[Title]:
+    """`103 D2`, `207 D2 LAB`, `312 D2 SS LAB`, `209 LAB D3`, `204 D3 T` → Title; `Online` → None."""
+    tokens = title.split()
+    if tokens == [ONLINE_TITLE]:
+        return None
+    if not tokens or not ROOM_TOKEN.match(tokens[0]):
+        raise ConvertError("unknown title shape")
+    blocks = [t for t in tokens[1:] if BLOCK_TOKEN.match(t)]
+    if len(blocks) != 1:
+        raise ConvertError("unknown title shape")
+    suffix = " ".join(t for t in tokens[1:] if t != blocks[0])
+    if suffix not in ROOM_KINDS:
+        raise ConvertError("unknown title shape")
+    return Title(block=blocks[0], room=tokens[0], kind=ROOM_KINDS[suffix])
+
+
+def room_id(block: str, room: str) -> str:
+    """`D2` + `508-A` → `D2-508A`: only [A-Z0-9] after the dash."""
+    return f"{block}-{re.sub(r'[^A-Z0-9]', '', room)}"
+
+
+def floor_of(room: str) -> int:
+    """The first digit of the room number: `103` → 1, `508-A` → 5."""
+    match = ROOM_TOKEN.match(room)
+    if not match:
+        raise ConvertError("unknown title shape")
+    return int(match.group(1))
+
+
+# --- grid logic (pure) -------------------------------------------------------
+
+
+def busy_spans(lines: Sequence[bool], filled: Sequence[bool]) -> list[tuple[int, int]]:
+    """Classes in one day's row as (first, last) period indexes.
+
+    `lines[k]` says a vertical line is drawn between period k and k+1; `filled[k]`
+    says period k's area has text. Periods joined by missing lines form one cell,
+    busy when any part of it has text.
+    """
+    if len(lines) != len(filled) - 1:
+        raise ValueError("lines must sit between the periods")
+    spans: list[tuple[int, int]] = []
+    start = 0
+    for k in range(len(filled)):
+        if k == len(filled) - 1 or lines[k]:
+            if any(filled[start : k + 1]):
+                spans.append((start, k))
+            start = k + 1
+    return spans
+
+
+def parse_time_range(text: str) -> tuple[str, str]:
+    """`9:30 - 10:20` → (`09:30`, `10:20`)."""
+    match = TIME_RANGE.match(text.strip())
+    if not match:
+        raise ConvertError("missing header")
+    h1, m1, h2, m2 = (int(g) for g in match.groups())
+    if h1 > 23 or h2 > 23 or m1 > 59 or m2 > 59:
+        raise ConvertError("missing header")
+    start, end = f"{h1:02d}:{m1:02d}", f"{h2:02d}:{m2:02d}"
+    if start >= end:
+        raise ConvertError("missing header")
+    return start, end
+
+
+def even_centres(values: Sequence[float], what: str) -> float:
+    """The pitch of evenly spaced, increasing centres; else the grid is unreadable."""
+    gaps = [b - a for a, b in zip(values, values[1:])]
+    if not gaps or min(gaps) <= 0:
+        raise ConvertError(f"cannot read the grid ({what} out of order)")
+    pitch = sum(gaps) / len(gaps)
+    if any(abs(g - pitch) > pitch * PITCH_TOLERANCE for g in gaps):
+        raise ConvertError(f"cannot read the grid ({what} unevenly spaced)")
+    return pitch
+
+
+def line_at(image: Image, x: float, y_top: int, y_bottom: int, search: int) -> bool:
+    """Is a vertical line drawn near x over every row from y_top to y_bottom?"""
+    rows = range(max(0, y_top), min(image.height, y_bottom + 1))
+    if not rows:
+        return False
+    best = 0.0
+    for px in range(round(x) - search, round(x) + search + 1):
+        if 0 <= px < image.width:
+            ink = sum(1 for py in rows if image.dark(px, py))
+            best = max(best, ink / len(rows))
+    return best >= LINE_INK_RATIO
+
+
+# --- one page ----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Grid:
+    col_centres: list[float]
+    col_pitch: float
+    row_centres: dict[int, float]
+    row_pitch: float
+    times: list[tuple[str, str]]
+
+
+def find_header(words: Sequence[Word]) -> list[Word]:
+    """The period numbers 1..8, one each, on one line."""
+    digits = [w for w in words if w.text in {str(n) for n in range(1, PERIODS + 1)}]
+    for anchor in digits:
+        line = [w for w in digits if abs(w.cy - anchor.cy) < (anchor.y1 - anchor.y0) / 2]
+        if sorted(w.text for w in line) == [str(n) for n in range(1, PERIODS + 1)]:
+            return sorted(line, key=lambda w: int(w.text))
+    raise ConvertError("missing header")
+
+
+def read_grid(words: Sequence[Word]) -> Grid:
+    header = find_header(words)
+    col_centres = [w.cx for w in header]
+    col_pitch = even_centres(col_centres, "periods")
+
+    left_edge = col_centres[0] - col_pitch / 2
+    labels = [w for w in words if w.text in DAYS and w.x1 <= left_edge and w.y0 > header[0].y1]
+    if sorted(w.text for w in labels) != sorted(DAYS):
+        raise ConvertError("cannot read the grid (day labels)")
+    by_day = {DAYS[w.text]: w.cy for w in labels}
+    row_pitch = even_centres([by_day[d] for d in sorted(by_day)], "days")
+
+    header_bottom = max(w.y1 for w in header)
+    first_row_top = by_day[1] - row_pitch / 2
+    times = []
+    for cx in col_centres:
+        cell = [
+            w
+            for w in words
+            if header_bottom <= w.cy < first_row_top and abs(w.cx - cx) < col_pitch / 2
+        ]
+        times.append(parse_time_range(" ".join(w.text for w in sorted(cell, key=lambda w: w.x0))))
+    if any(a[1] > b[0] for a, b in zip(times, times[1:])):
+        raise ConvertError("missing header (periods overlap)")
+    return Grid(col_centres, col_pitch, by_day, row_pitch, times)
+
+
+def page_busy(grid: Grid, words: Sequence[Word], image: Image) -> list[tuple[int, str, str]]:
+    """(day, start, end) for every class on the page."""
+    edges = [grid.col_centres[0] - grid.col_pitch / 2]
+    edges += [(a + b) / 2 for a, b in zip(grid.col_centres, grid.col_centres[1:])]
+    edges += [grid.col_centres[-1] + grid.col_pitch / 2]
+    search = max(1, round(grid.col_pitch * LINE_SEARCH_RATIO))
+    busy = []
+    for day, cy in sorted(grid.row_centres.items()):
+        half = grid.row_pitch * ROW_BAND_RATIO / 2
+        top, bottom = round(cy - half), round(cy + half)
+        drawn = [line_at(image, x, top, bottom, search) for x in edges]
+        if not (drawn[0] and drawn[-1]):
+            raise ConvertError("cannot read the grid (no outer lines)")
+        row_top, row_bottom = cy - grid.row_pitch / 2, cy + grid.row_pitch / 2
+        in_row = [w for w in words if row_top <= w.cy < row_bottom and edges[0] <= w.cx]
+        filled = [any(edges[k] <= w.cx < edges[k + 1] for w in in_row) for k in range(PERIODS)]
+        for first, last in busy_spans(drawn[1:-1], filled):
+            busy.append((day, grid.times[first][0], grid.times[last][1]))
+    return busy
+
+
+def page_title(words: Sequence[Word]) -> str:
+    try:
+        header_top = find_header(words)[0].y0
+    except ConvertError:
+        header_top = float("inf")
+    big = [w for w in words if w.y1 <= header_top and w.y1 - w.y0 >= MIN_TITLE_HEIGHT]
+    return " ".join(w.text for w in sorted(big, key=lambda w: w.x0))
+
+
+# --- poppler I/O ---------------------------------------------------------------
+
+WORD_TAG = re.compile(
+    r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>'
+)
+PAGE_TAG = re.compile(r'<page width="([\d.]+)" height="([\d.]+)">')
+
+
+def tool(name: str) -> str:
+    found = shutil.which(name) or f"/opt/homebrew/bin/{name}"
+    if not os.access(found, os.X_OK):
+        raise ConvertError(f"{name} not found (install poppler)")
+    return found
+
+
+def run(args: list[str]) -> bytes:
+    try:
+        return subprocess.run(args, check=True, capture_output=True, timeout=TOOL_TIMEOUT_S).stdout
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        raise ConvertError(f"{Path(args[0]).name} could not read the PDF") from e
+
+
+def parse_bbox(text: str) -> list[tuple[float, float, list[Word]]]:
+    """pdftotext -bbox XHTML → (width, height, words) per page."""
+    pages = []
+    for chunk in text.split("<page ")[1:]:
+        size = PAGE_TAG.match("<page " + chunk)
+        if not size:
+            raise ConvertError("unreadable text layer")
+        words = [
+            Word(float(a), float(b), float(c), float(d), html.unescape(t))
+            for a, b, c, d, t in WORD_TAG.findall(chunk)
+        ]
+        if len(words) > MAX_WORDS_PER_PAGE:
+            raise ConvertError("page has too many words")
+        pages.append((float(size.group(1)), float(size.group(2)), words))
+    return pages
+
+
+def parse_pgm(data: bytes) -> Image:
+    """A binary 8-bit PGM (P5), as pdftoppm -gray writes it."""
+    match = re.match(rb"P5\s+(?:#[^\n]*\n\s*)*(\d+)\s+(\d+)\s+(\d+)\s", data)
+    if not match or int(match.group(3)) != 255:
+        raise ConvertError("unreadable page image")
+    width, height = int(match.group(1)), int(match.group(2))
+    pixels = data[match.end() : match.end() + width * height]
+    if len(pixels) != width * height:
+        raise ConvertError("unreadable page image")
+    return Image(width, height, pixels)
+
+
+def render_page(pdf: Path, page: int, workdir: Path) -> Image:
+    prefix = workdir / f"page{page}"
+    run([tool("pdftoppm"), "-f", str(page), "-l", str(page), "-r", "72", "-gray", "-singlefile",
+         str(pdf), str(prefix)])
+    return parse_pgm(prefix.with_suffix(".pgm").read_bytes())
+
+
+# --- the feed ------------------------------------------------------------------
+
+
+def convert(pdf: Path, log=print) -> dict:
+    bbox = run([tool("pdftotext"), "-bbox", str(pdf), "-"]).decode("utf-8", "replace")
+    pages = parse_bbox(bbox)
+    if not pages or len(pages) > MAX_PAGES:
+        raise ConvertError("unexpected page count")
+
+    rooms: dict[str, list[dict]] = {}
+    busy: dict[str, list[dict]] = {}
+    seen: set[str] = set()
+    with tempfile.TemporaryDirectory() as tmp:
+        for number, (width, height, words) in enumerate(pages, start=1):
+            try:
+                title = parse_title(page_title(words))
+                if title is None:
+                    log(f"page {number}: online, skipped")
+                    continue
+                rid = room_id(title.block, title.room)
+                if rid in seen:
+                    raise ConvertError("duplicate room")
+                seen.add(rid)
+                image = render_page(pdf, number, Path(tmp))
+                if abs(image.width - width) > 1 or abs(image.height - height) > 1:
+                    raise ConvertError("cannot read the grid (page size)")
+                slots = page_busy(read_grid(words), words, image)
+            except ConvertError as e:
+                raise ConvertError(f"page {number}: {e}") from e
+            rooms.setdefault(title.block, []).append(
+                {"id": rid, "floor": floor_of(title.room), "kind": title.kind}
+            )
+            busy.setdefault(title.block, []).extend(
+                {"room": rid, "day": d, "start": s, "end": e} for d, s, e in slots
+            )
+            log(f"page {number}: {rid} {title.kind} busy={len(slots)}")
+
+    blocks = sorted(rooms)
+    return {
+        "index": {"blocks": [{"id": b, "name": f"Block {b}"} for b in blocks]},
+        "files": [
+            {
+                "block": b,
+                "rooms": sorted(rooms[b], key=lambda r: r["id"]),
+                "busy": sorted(busy[b], key=lambda x: (x["room"], x["day"], x["start"])),
+            }
+            for b in blocks
+        ],
+    }
+
+
+def summary(feed: dict) -> list[str]:
+    lines = []
+    for file in feed["files"]:
+        kinds = [r["kind"] for r in file["rooms"]]
+        lines.append(
+            f"{file['block']}: {kinds.count('lecture')} lecture, {kinds.count('lab')} lab, "
+            f"{len(file['busy'])} busy"
+        )
+    lines.append(f"total busy: {sum(len(f['busy']) for f in feed['files'])}")
+    return lines
+
+
+def write_atomic(out: Path, feed: dict) -> None:
+    partial = out.with_name(out.name + ".partial")
+    fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(feed, f, indent=1)
+    os.replace(partial, out)
+
+
+def main(argv: Sequence[str]) -> int:
+    if len(argv) != 2:
+        print("usage: pdf-to-feed.py <timetable.pdf> <out.json>", file=sys.stderr)
+        return 2
+    pdf, out = Path(argv[0]), Path(argv[1])
+    try:
+        if not pdf.is_file():
+            raise ConvertError("PDF not found")
+        if not out.parent.is_dir():
+            raise ConvertError("output folder not found")
+        feed = convert(pdf)
+        if not feed["files"]:
+            raise ConvertError("no rooms found")
+        write_atomic(out, feed)
+    except ConvertError as e:
+        print(f"pdf-to-feed failed: {e}", file=sys.stderr)
+        return 1
+    for line in summary(feed):
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

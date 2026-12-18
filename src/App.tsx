@@ -574,14 +574,11 @@ const SELECT_CLASS = cn(
   "hover:border-border-strong hover:bg-muted active:bg-muted",
 );
 
-/** Main campus A, B, C, D (with the D6 library tile) and DD rows: the real layout, so no shift. */
-const PICKER_RUNS = [
-  { letters: "A", size: 3 },
-  { letters: "B", size: 5 },
-  { letters: "C", size: 3 },
-  { letters: "D", size: 8 },
-  { letters: "DD", size: 2 },
-] as const;
+/**
+ * The live layout, so nothing shifts: one campus (so no tabs) and one D row, D2, D3 and the
+ * D6 library tile. Update it as blocks arrive (a test compares it with the real picker).
+ */
+const PICKER_RUNS = [{ letters: "D", size: 3 }] as const;
 
 function PickerSkeleton() {
   return (
@@ -594,12 +591,8 @@ function PickerSkeleton() {
         {CONFIG.sampleData && <SkeletonBar className="my-1 h-3 w-2/5" />}
       </div>
       <div aria-hidden="true" className="flex flex-col">
-        {/* The campus tabs: two 44 px labels over one hairline, 24 px apart. */}
-        <div className="flex h-11 items-center gap-6 border-border border-b">
-          <SkeletonBar className="h-4 w-24" />
-          <SkeletonBar className="h-4 w-28" />
-        </div>
-        <div className="flex flex-col">
+        {/* No campus tabs (one campus has blocks): the rows' top hairline, as in BlockPicker. */}
+        <div className="flex flex-col border-border border-t">
           {PICKER_RUNS.map(({ letters, size }) => (
             <div key={letters} data-picker-skeleton-row className={PICKER_ROW_CLASS}>
               <span className="flex h-14 items-center">

@@ -43,6 +43,12 @@ const INDEX: BlockIndex = {
   updatedAt: "2026-12-17T02:00:00.000Z",
   blocks: IDS.map((id) => ({ id, name: `Block ${id}` })),
 };
+/** The live index: the real timetable has D2 and D3 so far, both on the main campus. */
+const LIVE_IDS = ["D2", "D3"];
+const indexOf = (ids: readonly string[]): BlockIndex => ({
+  updatedAt: INDEX.updatedAt,
+  blocks: ids.map((id) => ({ id, name: `Block ${id}` })),
+});
 const ERROR_TEXT = "Can’t reach Thikana. Check your connection.";
 /** Thursday 11:52 in Asia/Kolkata. */
 const NOW = new Date("2026-12-17T06:22:00Z");
@@ -397,6 +403,60 @@ describe("App: campus tabs", () => {
   });
 });
 
+describe("App: picker with only some campuses in the index", () => {
+  const renderPicker = async (ids: readonly string[]) => {
+    mockFetch({ index: () => json(indexOf(ids)) });
+    render(<App />);
+    await pickerHeading();
+  };
+
+  it("the live index (D2, D3) shows no campus tabs and one D row with the library tile", async () => {
+    await renderPicker(LIVE_IDS);
+
+    expect(screen.queryByRole("radiogroup", { name: "Campus" })).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(rowLetters()).toEqual(["D"]);
+    expect(rowIds("D2")).toEqual(["D2", "D3", "D6"]);
+    expect(screen.getByRole("button", { name: LIBRARY_NAME }).textContent).toBe("D6");
+  });
+
+  it("an index with only Adesh blocks shows them without tabs", async () => {
+    await renderPicker(["E1", "E2"]);
+
+    expect(screen.queryByRole("radiogroup", { name: "Campus" })).toBeNull();
+    expect(blockButtons().map((b) => b.textContent)).toEqual(["E1", "E2"]);
+  });
+
+  it("tabs only campuses that have blocks: main and Adesh with one block each", async () => {
+    await renderPicker(["D2", "E1"]);
+
+    const group = screen.getByRole("radiogroup", { name: "Campus" });
+    expect(
+      within(group)
+        .getAllByRole("radio")
+        .map((r) => r.getAttribute("value")),
+    ).toEqual(["main", "adesh"]);
+  });
+
+  it("a stored block that left the index (E3) opens the picker on the campus that has blocks", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "E3");
+    mockFetch({ index: () => json(indexOf(LIVE_IDS)) });
+    render(<App />);
+    await pickerHeading();
+
+    expect(screen.queryByRole("heading", { name: "Block E3" })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Campus" })).toBeNull();
+    expect(blockButtons().map((b) => b.textContent)).toEqual(["D2", "D3", "D6"]);
+  });
+
+  it("no D block means no D row, so no library tile", async () => {
+    await renderPicker(["A1", "B3"]);
+
+    expect(screen.queryByRole("button", { name: LIBRARY_NAME })).toBeNull();
+    expect(rowLetters()).toEqual(["A", "B"]);
+  });
+});
+
 describe("App: D6 is the library", () => {
   const card = () => screen.findByRole("heading", { name: "D6 is the library" });
 
@@ -491,7 +551,7 @@ describe("App: loading and failure states", () => {
     expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
   });
 
-  it("the picker skeleton has the main campus rows (A, B, C, D with D6, DD), so nothing shifts", async () => {
+  it("the picker skeleton has the live layout (no tabs, one D row: D2, D3, D6), so nothing shifts", async () => {
     let release: (r: Response) => void = () => {};
     mockFetch({ index: () => new Promise<Response>((resolve) => (release = resolve)) });
     const { container } = render(<App />);
@@ -501,11 +561,12 @@ describe("App: loading and failure states", () => {
       (row) => row.querySelectorAll(".h-14.rounded-lg").length,
     );
 
-    release(json(INDEX));
+    release(json(indexOf(LIVE_IDS)));
     await pickerHeading();
-    const realSizes = rowLetters().map((letters) => rowIds(`${letters}1`).length);
-    expect(realSizes).toEqual([3, 5, 3, 8, 2]);
+    const realSizes = rowLetters().map((letters) => rowIds(`${letters}2`).length);
+    expect(realSizes).toEqual([3]);
     expect(skeletonSizes).toEqual(realSizes);
+    expect(screen.queryByRole("radiogroup", { name: "Campus" })).toBeNull();
   });
 
   it("503 shows the calm 'No timetable yet' state", async () => {
@@ -677,7 +738,7 @@ describe("App: free rooms now", () => {
     expect(options[0]).toEqual(["now", "Now"]);
     const slots = options.slice(1).map(([value]) => value);
     expect(slots).toEqual(CONFIG.periodStarts);
-    expect(slots).toEqual(["09:30", "10:20", "11:10", "12:10", "13:00", "13:55", "14:45", "15:35"]);
+    expect(slots).toEqual(["09:30", "10:20", "11:20", "12:10", "13:05", "13:55", "14:45", "15:35"]);
     expect(slots[0]).toBe(CONFIG.campusOpen);
     expect(options.slice(1).every(([value, label]) => value === label)).toBe(true);
   });
@@ -813,13 +874,13 @@ describe("App: campus closed", () => {
     expect(heading("Free at 15:35")).toBeTruthy();
   });
 
-  it("after close (17:00 IST): says closed at 16:30, back at 09:30, no button", async () => {
+  it("after close (17:00 IST): says closed at 16:25, back at 09:30, no button", async () => {
     vi.setSystemTime(new Date("2026-12-17T11:30:00Z"));
     await openB3();
 
     expect(screen.getByRole("heading", { name: "Now · 17:00" })).toBeTruthy();
     closedCardTitle("Campus is closed");
-    expect(screen.getByText("Lecture halls closed at 16:30. Back at 09:30.")).toBeTruthy();
+    expect(screen.getByText("Lecture halls closed at 16:25. Back at 09:30.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
     noRoomsUi();
   });
@@ -1648,7 +1709,9 @@ describe("index.html: search and answer-engine metadata", () => {
     expect(hours).toMatch(/Monday to Saturday/);
     expect(hours).toMatch(/Sunday/);
     const blocks = questions.find((q) => /block/i.test(q.name))?.acceptedAnswer.text ?? "";
-    for (const id of IDS) expect(blocks).toContain(id);
+    for (const id of LIVE_IDS) expect(blocks).toContain(id);
+    expect(blocks).toMatch(/more blocks as timetables arrive/i);
+    expect(blocks).not.toMatch(/Adesh|Twenty-seven/);
     const official = questions.find((q) => /official/i.test(q.name))?.acceptedAnswer.text ?? "";
     expect(official).toMatch(/^No/);
   });
@@ -1672,7 +1735,9 @@ describe("public: robots.txt and llms.txt", () => {
     expect(llms).toContain(CONFIG.campusOpen);
     expect(llms).toContain(CONFIG.campusClose);
     expect(llms).toContain(CONFIG.suggestionsUrl);
-    for (const id of IDS) expect(llms).toContain(id);
+    for (const id of LIVE_IDS) expect(llms).toContain(id);
+    expect(llms).toMatch(/more blocks as timetables arrive/i);
+    expect(llms).not.toMatch(/Adesh|Twenty-seven/);
   });
 
   it("llms.txt says the timetable is a sample while CONFIG.sampleData is true", () => {

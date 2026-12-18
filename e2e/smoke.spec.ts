@@ -68,7 +68,7 @@ test("service worker registers and activates", async ({ page, request }) => {
 });
 
 test("the Worker has no cron trigger: /__void/scheduled is refused", async ({ request }) => {
-  // The nightly sync runs in GitHub Actions; the build has no cron, so Void generates no
+  // KV is loaded by hand (README, "Loading a new timetable"); the build has no cron, so Void generates no
   // scheduled route. The path falls to Void's credential-gated internal route instead.
   const res = await request.post("/__void/scheduled", {
     data: { cron: "30 20 * * *", scheduledTime: Date.now() },

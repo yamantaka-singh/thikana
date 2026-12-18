@@ -6,15 +6,32 @@ import { CONFIG } from "../config";
 
 type Block = BlockIndex["blocks"][number];
 
+const BLOCK_PARTS = /^([A-Z]+)(\d+)$/;
+
+/** `D12` → { letters: "D", number: 12 }; null for any other shape. */
+function parts(id: string): { letters: string; number: number } | null {
+  const match = BLOCK_PARTS.exec(id);
+  return match?.[1] && match[2] ? { letters: match[1], number: Number(match[2]) } : null;
+}
+
 /**
- * The picker's blocks with the library tile put back after `CONFIG.library.after` (or at
- * the end when that block is missing). A library entry in the feed itself is dropped first,
- * so the tile appears once and always opens the library card.
+ * The picker's blocks with the library tile put into its letter row (D), in number order:
+ * after the last D block numbered below it, else before the first D block. With no D block
+ * there is no D row, so no tile. A library entry in the feed itself is dropped first, so the
+ * tile appears at most once and always opens the library card.
  */
 export function withLibrary(blocks: readonly Block[]): Block[] {
-  const { id, name, after } = CONFIG.library;
+  const { id, name } = CONFIG.library;
+  const library = parts(id);
   const rest = blocks.filter((block) => block.id !== id);
-  const at = rest.findIndex((block) => block.id === after) + 1 || rest.length;
+  const row = rest.flatMap((block, i) => {
+    const p = parts(block.id);
+    return p && p.letters === library?.letters ? [{ i, number: p.number }] : [];
+  });
+  const [first] = row;
+  if (!library || !first) return rest;
+  const before = row.filter(({ number }) => number < library.number).at(-1);
+  const at = before ? before.i + 1 : first.i;
   return [...rest.slice(0, at), { id, name }, ...rest.slice(at)];
 }
 

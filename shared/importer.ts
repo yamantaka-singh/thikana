@@ -10,10 +10,10 @@ import {
 } from "./schema";
 import type { BlockFile, BlockIndex } from "./types";
 
-// Nightly importer core, pure: feed → parse → keep lecture rooms → copy only the
+// Importer core, pure: feed → parse → keep lecture rooms → copy only the
 // public §6.3 fields → validate → compare with the stored data → KV entries.
 // No Void imports and no I/O: shared/importer-io.ts feeds it, scripts/sync-kv.mjs
-// runs it in GitHub Actions (.github/workflows/sync.yml), and scripts/serve-seeded.mjs
+// runs it (by hand, on a feed from scripts/pdf-to-feed.py), and scripts/serve-seeded.mjs
 // uses it to seed local KV. On any failure it throws a SyncFailure and nothing is written.
 
 /** The raw feed: the block index plus one file per block. Untrusted. */
@@ -24,8 +24,11 @@ export type SyncStatus = { ok: true; at: string };
 
 export type ImportResult = { index: BlockIndex; files: BlockFile[]; status: SyncStatus };
 
-/** What the regression guards compare against: the data the site serves now. */
-export type Previous = { blockCount: number; busyByBlock: ReadonlyMap<string, number> };
+/**
+ * What the regression guards compare against: the data the site serves now. `blockIds`
+ * also names the stored blocks a new feed drops (their `block:<id>` keys go stale).
+ */
+export type Previous = { blockIds: readonly string[]; busyByBlock: ReadonlyMap<string, number> };
 
 /** One `wrangler kv bulk put` / KV bulk API item. `value` is the JSON text Void's `kv.get` decodes. */
 export type KvEntry = { key: string; value: string };
@@ -39,7 +42,7 @@ const SAFE_ERROR_CHARS = /[^A-Za-z0-9_.@:-]/g;
 /** Built-in error class names (TypeError, SyntaxError, AbortError, …). */
 const STANDARD_ERROR_NAME = /^([A-Z][A-Za-z]{0,40})?Error$/;
 
-// Raw feed schema (fixture format; replaced with the real feed's in M3).
+// Raw feed schema: the sample fixtures and scripts/pdf-to-feed.py both write it.
 // It only checks types and bounds sizes; formats are checked on the output.
 const rawText = z.string().max(MAX_RAW_TEXT);
 
@@ -167,18 +170,19 @@ export function toPrevious(index: unknown, files: ReadonlyMap<string, unknown>):
     const file = BlockFileSchema.safeParse(files.get(id));
     return file.success ? [[id, file.data.busy.length] as const] : [];
   });
-  return { blockCount: parsed.data.blocks.length, busyByBlock: new Map(counts) };
+  return { blockIds: parsed.data.blocks.map(({ id }) => id), busyByBlock: new Map(counts) };
 }
 
 /**
  * Refuse feeds that shrink suspiciously: fewer blocks, a block whose classes
  * vanish, or less than half the classes overall.
  *
- * If a drop is legitimate (blocks removed, a term ends), fix it by hand:
- * delete the `blocks` key in KV (the site then answers 503), then re-run the sync.
+ * If a drop is legitimate (blocks removed, a new real timetable replaces the sample),
+ * run the sync once with ALLOW_SHRINK=1 (scripts/sync-kv.mjs), which passes no
+ * baseline here; validation still runs in full.
  */
 function checkRegression(previous: Previous, files: BlockFile[]): void {
-  if (files.length < previous.blockCount) throw new SyncFailure("block_count_dropped");
+  if (files.length < previous.blockIds.length) throw new SyncFailure("block_count_dropped");
   for (const file of files) {
     const before = previous.busyByBlock.get(file.block) ?? 0;
     if (before > 0 && file.busy.length === 0) throw new SyncFailure("block_emptied");

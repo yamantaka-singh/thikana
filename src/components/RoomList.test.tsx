@@ -459,8 +459,8 @@ describe("CampusClosed", () => {
       />,
     );
 
-    expect(screen.getByText("Campus closed at 16:30")).toBeTruthy();
-    expect(screen.getByText(/^Lecture halls closed at 16:30/)).toBeTruthy();
+    expect(screen.getByText("Campus closed at 16:25")).toBeTruthy();
+    expect(screen.getByText(/^Lecture halls closed at 16:25/)).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 

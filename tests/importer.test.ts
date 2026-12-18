@@ -403,7 +403,7 @@ describe("toPrevious: corrupt stored data counts as no previous data", () => {
 
     const previous = storedAfter(result);
 
-    expect(previous.blockCount).toBe(BLOCK_IDS.length);
+    expect(previous.blockIds).toEqual(BLOCK_IDS);
     for (const file of result.files) {
       expect(previous.busyByBlock.get(file.block)).toBe(file.busy.length);
     }

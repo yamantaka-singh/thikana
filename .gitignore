@@ -11,10 +11,17 @@ playwright-report
 /fixtures/*.json
 !/fixtures/blocks.json
 
-# nightly sync output (npm run sync:kv), sent to KV by .github/workflows/sync.yml (never uploaded as an artifact)
+# sync output (npm run sync:kv), sent to KV by hand with wrangler (README, "Loading a new timetable")
 /kv-bulk.json
 /kv-bulk.json.partial
+/kv-delete.json
+/kv-delete.json.partial
 /kv-result.json
+
+# timetable PDFs and converted feeds stay outside the repo; these catch a stray copy
+*.pdf
+feed*.json
+__pycache__/
 
 # void deploy lock (account and KV ids), local only
 /void.lock.json

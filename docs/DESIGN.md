@@ -35,19 +35,22 @@ Status: design agreed on 2026-12-17. No code yet.
 | Q25 | Visual identity | Start from Anthropic's palette and calm, warm, generous-spacing feel. No Anthropic name or logo. Free fonts only. All colours live in one tokens file; the final palette is decided later. |
 | Q26/Q28 | Animation | Motion for list, card and gesture animation. CSS and View Transitions for screen changes. rough-notation, loaded after first paint, for hand-drawn highlights. GSAP only for a future marketing page. Respects `prefers-reduced-motion`. |
 | Q27 | Speed budget | See below. |
-| Q29 | Nightly sync | A nightly GitHub Actions job imports the feed and writes per-block JSON to KV; a Cloudflare Worker serves it. (Was a scheduled Worker: Workers Free gives 10 ms CPU per run, too little for the import. See ADR 0001.) |
+| Q29 | Sync | The maintainer converts the university's aSc timetable PDF to a feed, imports it with `npm run sync:kv` and writes per-block JSON to KV with wrangler; a Cloudflare Worker serves it. (Was a nightly GitHub Actions job on the sample feed, and before that a scheduled Worker. See ADR 0001 and README § Loading a new timetable.) |
 
 ## Architecture
 
 ```
-University IT feed (API or nightly CSV/Excel URL)
-        │  nightly, IT key held as a GitHub Actions secret
+aSc Timetables PDF (one page per room; private, never in the repo)
+        │  scripts/pdf-to-feed.py on the maintainer's laptop:
+        │  rooms, floors, kinds, busy times; no names, ids, sections, subjects
         ▼
-GitHub Actions nightly job (importer, .github/workflows/sync.yml)
-  - fetch the feed, normalise it, drop labs and any section/faculty fields
+npm run sync:kv (importer, FEED_FILE=…)
+  - normalise the feed, drop labs
   - validate against the shared type and the data the site serves now;
-    on failure write nothing (old data stays) and GitHub emails the failure
-  - write blocks and block:<id> to KV with `wrangler kv bulk put`
+    on failure write nothing (old data stays)
+  - write kv-bulk.json and kv-delete.json (stale block keys)
+        ▼
+wrangler kv bulk put / bulk delete --remote (by hand)
         │
         ▼
 Worker route  GET /data/blocks.json, GET /data/<block>.json
@@ -81,15 +84,15 @@ type BlockFile = {
 
 The format deliberately has no field for section, subject or faculty (Q2), so that information cannot leak through the file.
 
-**Blocks and campuses.** 27 blocks with lecture halls on two campuses: A1–A3, B1–B5, C1–C3, D1–D5, D7, D8, DD1 and DD2 on the main campus, E1–E7 on Adesh campus. D6 is the library: it has no file in the feed, and its picker tile (`CONFIG.library`) opens a short joke card instead of rooms. The format has no campus field, so the app infers it from the id (`CONFIG.campuses`: ids starting `E` are Adesh, everything else is main) until the feed carries one. Both campuses use the same hours and period grid. The sample feed (`npm run gen:fixtures`, run by `npm install`) has 7 levels (0–6) of 15 rooms per block, 105 rooms each.
+**Blocks and campuses.** The live data has D2 and D3 (AIT-CSE rooms) for now, both on the main campus; more blocks come as timetables arrive. The sample feed for local development has 27 blocks on two campuses: A1–A3, B1–B5, C1–C3, D1–D5, D7, D8, DD1 and DD2 on the main campus, E1–E7 on Adesh campus. Only campuses with blocks get a picker tab, and with one such campus there are no tabs. D6 is the library: it has no file in the feed, and its picker tile (`CONFIG.library`), in the D row while there is one, opens a short joke card instead of rooms. The format has no campus field, so the app infers it from the id (`CONFIG.campuses`: ids starting `E` are Adesh, everything else is main) until the feed carries one. Both campuses use the same hours and period grid. The sample feed (`npm run gen:fixtures`, run by `npm install`) has 7 levels (0–6) of 15 rooms per block, 105 rooms each.
 
 ## Free-room rule
 
 For a chosen day and time `t`:
 
 - A room is **free** if no `busy` entry for that room on that day has `start <= t < end`.
-- **Campus hours** are 09:30 to 16:30, Monday to Saturday (`CONFIG.campusOpen`, `CONFIG.campusClose`, `CONFIG.closedDays`). Outside those hours, and all day Sunday, nothing is free: the app shows a "campus closed" card instead of the list. Before opening on an open day the card offers "See 09:30".
-- **Free until** is the earliest `start` after `t` for that room on that day, capped at campus close (16:30). A class that runs past 16:30 does not move the cap. If there is no later class, it is 16:30.
+- **Campus hours** are 09:30 to 16:25 (period 1 start to period 8 end in the timetable PDF), Monday to Saturday (`CONFIG.campusOpen`, `CONFIG.campusClose`, `CONFIG.closedDays`). Outside those hours, and all day Sunday, nothing is free: the app shows a "campus closed" card instead of the list. Before opening on an open day the card offers "See 09:30".
+- **Free until** is the earliest `start` after `t` for that room on that day, capped at campus close (16:25). A class that runs past 16:25 does not move the cap. If there is no later class, it is 16:25.
 - Rooms free for less than 15 minutes are hidden.
 - The list is sorted by free-until time, latest first.
 - **Level filter:** the student can pick one level; the rule then runs on that floor's rooms only (free list, Free later and next-free time alike). The default is all levels.

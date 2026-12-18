@@ -4,8 +4,8 @@
 //   1. `vite build` (skip with SKIP_BUILD=1)
 //   2. `vite preview` on an internal 127.0.0.1 port — the built Worker runs in workerd with local KV
 //   3. a compressing reverse proxy on the public port (PORT, default 4173), 127.0.0.1 only
-//   4. import the sample feed with the nightly importer (shared/importer.ts, the same code
-//      the GitHub Actions sync runs) and write it to local KV through Miniflare's local
+//   4. import the sample feed with the importer (shared/importer.ts, the same code
+//      `npm run sync:kv` runs on the real feed) and write it to local KV through Miniflare's local
 //      explorer KV bulk API, via the proxy: the same [{key, value}] body as
 //      `wrangler kv bulk put` and the Cloudflare API
 //   5. confirm GET /api/blocks is 200, print `ready`, keep serving until stopped
@@ -14,7 +14,7 @@
 // (the entry chunk ships at ~97 kB, not 305 kB); `vite preview` sends them uncompressed.
 // Compressing here, the way the edge does, makes Lighthouse measure what production ships.
 //
-// The Worker has no cron (the nightly sync runs in GitHub Actions; docs/decisions/0001),
+// The Worker has no cron (KV is loaded by hand with wrangler; docs/decisions/0001),
 // so local KV is written directly. The local explorer route exists only in local preview.
 // Child output is piped through a redactor so no credential is ever printed.
 
@@ -88,7 +88,7 @@ function readKvNamespaceId() {
   return namespace.id;
 }
 
-/** The sample feed as KV entries, through the nightly importer. */
+/** The sample feed as KV entries, through the importer. */
 async function importFixtures() {
   const { module: io } = await runnerImport(importerModule).catch(() => {
     throw new Error("could not load the importer");

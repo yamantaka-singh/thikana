@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { type CampusId, campusOf } from "@/lib/campus";
+import { type Campus, type CampusId, campusOf } from "@/lib/campus";
 import { cn } from "@/lib/utils";
 import type { BlockIndex } from "../../shared/types";
 import { CONFIG } from "../config";
@@ -19,8 +19,8 @@ type BlockRun = { key: string; letters: string; blocks: readonly Block[] };
 const LEADING_LETTERS = /^[A-Z]+/;
 
 /**
- * One letter row. The tabs' hairline is the rule above the first row, so only later rows
- * draw their own. Shared with the picker skeleton, so loading never shifts.
+ * One letter row. The tabs' hairline (or, with no tabs, the rows' own top rule) is the rule
+ * above the first row, so only later rows draw their own. Shared with the picker skeleton, so loading never shifts.
  */
 export const PICKER_ROW_CLASS =
   "grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4 first:border-t-0";
@@ -58,13 +58,23 @@ const TAB_CLASS = cn(
   "has-focus-visible:rounded-sm has-focus-visible:outline-2 has-focus-visible:outline-ring has-focus-visible:outline-offset-2",
 );
 
-type CampusTabsProps = { value: CampusId; onChange: (id: CampusId) => void };
+type CampusTabsProps = {
+  campuses: readonly Campus[];
+  value: CampusId;
+  onChange: (id: CampusId) => void;
+};
+
+/** The configured campuses, in tab order, that have at least one of `blocks`. */
+export function campusesWith(blocks: readonly Block[]): Campus[] {
+  const present = new Set(blocks.map((block) => campusOf(block.id).id));
+  return CONFIG.campuses.filter((campus) => present.has(campus.id));
+}
 
 /** Quiet editorial tabs over one hairline (DIRECTION.md § Campus tabs). */
-function CampusTabs({ value, onChange }: CampusTabsProps) {
+function CampusTabs({ campuses, value, onChange }: CampusTabsProps) {
   return (
     <div role="radiogroup" aria-label="Campus" className="flex gap-6 border-border border-b">
-      {CONFIG.campuses.map((campus) => (
+      {campuses.map((campus) => (
         <label key={campus.id} className={TAB_CLASS}>
           <input
             type="radio"
@@ -82,11 +92,15 @@ function CampusTabs({ value, onChange }: CampusTabsProps) {
 }
 
 export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
-  // Opens on the current block's campus, else the first (main) one.
-  const [campus, setCampus] = useState<CampusId>(() =>
+  // Opens on the current block's campus, else the first (main) one. Only campuses with
+  // blocks get a tab; one such campus means no tabs (a single tab would be a dead control).
+  const [picked, setPicked] = useState<CampusId>(() =>
     currentId === null ? CONFIG.campuses[0].id : campusOf(currentId).id,
   );
+  const campuses = campusesWith(blocks);
+  const campus = campuses.some((c) => c.id === picked) ? picked : campuses[0]?.id;
   const shown = blocks.filter((block) => campusOf(block.id).id === campus);
+  const tabs = campuses.length > 1;
 
   return (
     <section aria-labelledby="picker-heading" className="flex flex-col gap-10">
@@ -103,8 +117,9 @@ export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
       </div>
 
       <div className="flex flex-col">
-        <CampusTabs value={campus} onChange={setCampus} />
-        <div className="flex flex-col">
+        {tabs && campus && <CampusTabs campuses={campuses} value={campus} onChange={setPicked} />}
+        {/* Without tabs, the rows wear the hairline the tabs would have drawn. */}
+        <div className={cn("flex flex-col", !tabs && "border-border border-t")}>
           {letterRuns(shown).map((run) => (
             // Each button's name already says "Block B3", so the letter column is visual only.
             <div key={run.key} className={PICKER_ROW_CLASS}>

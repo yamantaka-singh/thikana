@@ -8,14 +8,11 @@ Pick your block and Thikana lists the rooms that are free now, longest free stre
 
 ## Blocks
 
-Twenty-seven blocks with lecture halls, on two campuses; tabs on the home page switch between them.
-
-- Main campus: A1, A2, A3, B1, B2, B3, B4, B5, C1, C2, C3, D1, D2, D3, D4, D5, D7, D8, DD1 and DD2. D6 is the library, so it has no lecture halls to list.
-- Adesh campus: E1, E2, E3, E4, E5, E6 and E7.
+D2 and D3 for now (AIT-CSE rooms), on the main campus. More blocks as timetables arrive. D6 is the library, so it has no lecture halls to list.
 
 ## Campus hours
 
-Lecture halls are treated as open from 09:30 to 16:30, Monday to Saturday, and closed on Sunday. Outside those hours Thikana shows no free rooms.
+Lecture halls are treated as open from 09:30 to 16:25, Monday to Saturday, and closed on Sunday. Outside those hours Thikana shows no free rooms.
 
 ## How it decides a room is free
 

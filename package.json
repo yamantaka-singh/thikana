@@ -21,6 +21,8 @@
     "size": "size-limit",
     "gen:fixtures": "node scripts/gen-fixtures.mjs",
     "sync:kv": "node scripts/sync-kv.mjs",
+    "pdf:feed": "python3 -I scripts/pdf-to-feed.py",
+    "test:py": "python3 -I -B tests/test_pdf_to_feed.py",
     "lhci": "lhci autorun"
   },
   "dependencies": {
