@@ -8,7 +8,7 @@ Pick your block and Thikana lists the rooms that are free now, longest free stre
 
 ## Blocks
 
-D2 and D3 for now (AIT-CSE rooms), on the main campus. More blocks as timetables arrive. D6 is the library, so it has no lecture halls to list.
+D2 for now (AIT-CSE lecture rooms), on the main campus. More blocks as timetables arrive. D6 is the library, so it has no lecture halls to list.
 
 ## Campus hours
 

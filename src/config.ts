@@ -39,7 +39,7 @@ export const CONFIG = {
   library: { id: "D6", name: "Block D6, library" },
   /**
    * True while the feed is the made-up sample timetable (fixtures/, 27 blocks), not the real
-   * timetable (now D2 and D3 from the university's aSc PDF, scripts/pdf-to-feed.py). While true the block screen and the picker say so,
+   * timetable (now D2 from the university's aSc PDF, scripts/pdf-to-feed.py). While true the block screen and the picker say so,
    * and index.html carries `<meta name="robots" content="noindex">`. Source: user chose "banner +
    * noindex" for the first deploy, then "turn it off the sample data banner" (2026-12-18), with the
    * sample feed still live. The description, FAQ and llms.txt still say the data is a sample until

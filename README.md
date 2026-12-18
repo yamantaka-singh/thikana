@@ -40,7 +40,7 @@ No git hooks: run `npm run lint && npm run typecheck && npm test` before each co
 
 ## Data
 
-The live data is the real timetable, D2 and D3 so far (AIT-CSE rooms), converted from the
+The live data is the real timetable, D2 so far (AIT-CSE lecture rooms; D3 and three thin D2 rooms held back because the PDF covers only AIT-CSE classes), converted from the
 university's aSc Timetables PDF (one page per room). There is no nightly job: the old one synced the
 sample fixtures and would put them back over the real data, so `.github/workflows/sync.yml` is gone.
 The Worker only serves `/api/*` from KV; KV is written by hand with wrangler.

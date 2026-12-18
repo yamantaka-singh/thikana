@@ -43,8 +43,10 @@ const INDEX: BlockIndex = {
   updatedAt: "2026-12-17T02:00:00.000Z",
   blocks: IDS.map((id) => ({ id, name: `Block ${id}` })),
 };
-/** The live index: the real timetable has D2 and D3 so far, both on the main campus. */
+/** An index like the first real load: D2 and D3, both on the main campus (live now has D2 only). */
 const LIVE_IDS = ["D2", "D3"];
+/** Blocks the live copy (FAQ, llms.txt) names: D2 only for now. */
+const COPY_IDS = ["D2"];
 const indexOf = (ids: readonly string[]): BlockIndex => ({
   updatedAt: INDEX.updatedAt,
   blocks: ids.map((id) => ({ id, name: `Block ${id}` })),
@@ -1709,7 +1711,7 @@ describe("index.html: search and answer-engine metadata", () => {
     expect(hours).toMatch(/Monday to Saturday/);
     expect(hours).toMatch(/Sunday/);
     const blocks = questions.find((q) => /block/i.test(q.name))?.acceptedAnswer.text ?? "";
-    for (const id of LIVE_IDS) expect(blocks).toContain(id);
+    for (const id of COPY_IDS) expect(blocks).toContain(id);
     expect(blocks).toMatch(/more blocks as timetables arrive/i);
     expect(blocks).not.toMatch(/Adesh|Twenty-seven/);
     const official = questions.find((q) => /official/i.test(q.name))?.acceptedAnswer.text ?? "";
@@ -1735,7 +1737,7 @@ describe("public: robots.txt and llms.txt", () => {
     expect(llms).toContain(CONFIG.campusOpen);
     expect(llms).toContain(CONFIG.campusClose);
     expect(llms).toContain(CONFIG.suggestionsUrl);
-    for (const id of LIVE_IDS) expect(llms).toContain(id);
+    for (const id of COPY_IDS) expect(llms).toContain(id);
     expect(llms).toMatch(/more blocks as timetables arrive/i);
     expect(llms).not.toMatch(/Adesh|Twenty-seven/);
   });
