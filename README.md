@@ -1,7 +1,12 @@
-# Thikana
+# Thikana `v1.0.0`
 
-Free lecture halls by block at Chandigarh University, no login. A React PWA served by [Void](https://void.cloud) on Cloudflare Workers.
-See `docs/DESIGN.md` and `docs/decisions/`.
+**Live:** [thikana.yamantakasingh.workers.dev](https://thikana.yamantakasingh.workers.dev/)
+
+Find a free lecture hall in your block at Chandigarh University, now or later today. No login.
+
+An unofficial student React PWA served by [Void](https://void.cloud) on Cloudflare Workers. Lists empty lecture halls longest free stretch first (09:30–16:25, Mon–Sat; closed Sundays), currently covering **D2** (AIT-CSE lecture rooms) with more blocks as timetables arrive. See `docs/DESIGN.md` and `docs/decisions/`.
+
+Report a problem or suggest a change: [open an issue](https://github.com/yamantaka-singh/thikana/issues/new).
 
 ## Setup
 
