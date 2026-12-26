@@ -12,13 +12,6 @@ playwright-report
 feed*.json
 __pycache__/
 
-# left over from Void, which ran the site until 2026-12-26
-/void.lock.json
-.void/
-.cloudflare/
-.void-wrangler.jsonc
-/fixtures/
-
 # secrets: local env files (only the example is tracked)
 .env
 .env.*

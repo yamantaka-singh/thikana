@@ -11,7 +11,7 @@ busy when any PDF uses it. Halls with few classes are held back (MIN_CLASSES).
 Reads the PDF's text layer with `pdftotext -bbox` and renders each page with
 `pdftoppm -r 72` (1 pixel = 1 point) to see the grid lines: two adjacent periods
 with no vertical line between them in a day's row are one merged class. Writes
-the raw feed that `FEED_FILE=<out.json> npm run sync:kv` imports
+the raw feed that scripts/import-feed.mjs imports
 (shared/importer.ts RawFeed): block index, rooms with floor and kind, busy slots.
 
 Privacy: it never emits faculty names, staff ids, sections or subjects; a cell

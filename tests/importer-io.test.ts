@@ -144,7 +144,7 @@ describe("importFeedFile", () => {
     await publish(smallFeed());
     await writeFeedFile(oneBlockFeed());
 
-    await expect(run()).rejects.toThrow("block_count_dropped");
+    await expect(run()).rejects.toThrow("block_removed@B3");
     await expect(readdir(outDir)).rejects.toThrow();
 
     expect((await run({ allowShrink: true })).removed).toEqual(["B3"]);

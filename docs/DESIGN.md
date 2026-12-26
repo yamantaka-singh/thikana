@@ -22,7 +22,7 @@ Status: design agreed on 2026-12-17. No code yet.
 | Q12 | Ranking | User picks their block once; the choice is saved in `localStorage`. No GPS. |
 | Q13 | Time model | Exact start and end times per entry, never period numbers. |
 | Q14 | Sync failure | Keep serving the last good data with "updated N days ago". Warn users after 7 days. Alert the maintainers on the first failure. |
-| Q15 | Backend | No database. A nightly job writes one JSON file per block. The phone computes free rooms. |
+| Q15 | Backend | No database and no server code. One JSON file per block, written when the maintainer loads a timetable (Q29). The phone computes free rooms. |
 | Q16 | Frontend | Vite + React + TypeScript, with `vite-plugin-pwa` for the service worker. |
 | Q17 | Free-room view | Shows rooms free now, sorted by longest free time. Rooms free for less than 15 minutes are hidden. A time picker checks later times. |
 | Q18 | Data format | Our own JSON format, defined now. The app is built against fake data. The importer from IT's format is written once a real sample arrives. |

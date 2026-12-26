@@ -53,7 +53,7 @@ export default defineConfig({
           {
             // Fresh data first: an installed app must show new blocks and tonight's timetable on
             // the next launch, not one launch later. Offline, or after 3 s on a bad network, it
-            // falls back to the last good copy. `no-cache` skips the browser's 5-minute HTTP copy.
+            // falls back to the last good copy. `no-cache` always asks the server.
             urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/data/"),
             handler: "NetworkFirst",
             options: {

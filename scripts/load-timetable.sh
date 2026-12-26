@@ -20,7 +20,7 @@ cd "${0:A:h}/.."
 [[ -d /opt/homebrew/opt/node/bin ]] && PATH="/opt/homebrew/opt/node/bin:$PATH"
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" .data-new' EXIT
 
 python3 -I scripts/pdf-to-feed.py "${inputs[@]}" "$work/feed.json"
 node scripts/import-feed.mjs "$work/feed.json" "$work/data" || {
@@ -31,8 +31,10 @@ node scripts/import-feed.mjs "$work/feed.json" "$work/data" || {
 read -r "answer?Publish this to the live site? [y/N] " || true
 [[ $answer == [yY] ]] || { print "Nothing was published."; exit 0 }
 
-rm -f public/data/*.json
-cp "$work"/data/*.json public/data/
+# Copied whole first, then swapped, so an interrupted copy never leaves half a timetable.
+cp -R "$work/data" .data-new
+mv public/data "$work/old"
+mv .data-new public/data
 npm run deploy || {
   print -u2 "Not published. The new timetable is in public/data: run 'npm run deploy' to try again."
   exit 1

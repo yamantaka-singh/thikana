@@ -250,7 +250,14 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
     const index = { blocks: raw.index.blocks.filter((b) => b.id !== "D8") };
     const files = raw.files.filter((f) => f.block !== "D8");
 
-    expect(failureOf({ index, files }, goodPrevious())).toBe("SyncFailure:block_count_dropped");
+    expect(failureOf({ index, files }, goodPrevious())).toBe("SyncFailure:block_removed@D8");
+  });
+
+  it("(i) swapping one block for another fails too, though the count is the same", () => {
+    const raw = sampleFeed();
+    const text = JSON.stringify(raw).replaceAll("D8", "D7");
+
+    expect(failureOf(JSON.parse(text), goodPrevious())).toBe("SyncFailure:block_removed@D8");
   });
 
   it("(i) the same drops pass on a first run, with no previous data", () => {

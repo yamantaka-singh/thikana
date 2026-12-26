@@ -164,14 +164,16 @@ export function toPrevious(index: unknown, files: ReadonlyMap<string, unknown>):
 }
 
 /**
- * Refuse feeds that shrink suspiciously: fewer blocks, a block whose classes
+ * Refuse feeds that shrink suspiciously: a block missing, a block whose classes
  * vanish, or less than half the classes overall.
  *
  * If a drop is legitimate (blocks removed, a new semester), run the import once with
  * ALLOW_SHRINK=1, which passes no baseline here; validation still runs in full.
  */
 function checkRegression(previous: Previous, files: BlockFile[]): void {
-  if (files.length < previous.blockIds.length) throw new SyncFailure("block_count_dropped");
+  const kept = new Set(files.map((file) => file.block));
+  const missing = previous.blockIds.find((id) => !kept.has(id));
+  if (missing) throw new SyncFailure(`block_removed@${missing}`);
   for (const file of files) {
     const before = previous.busyByBlock.get(file.block) ?? 0;
     if (before > 0 && file.busy.length === 0) throw new SyncFailure("block_emptied");

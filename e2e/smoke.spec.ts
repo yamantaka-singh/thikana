@@ -75,6 +75,17 @@ test("service worker registers and activates", async ({ page, request }) => {
   expect(script.headers()["cache-control"] ?? "").not.toMatch(/immutable/);
 });
 
+test("a missing timetable is a real 404, so phones never keep a page as one; a typo still opens the app", async ({
+  page,
+  request,
+}) => {
+  for (const path of ["/data/Z9.json", "/api/blocks/Z9"]) {
+    expect((await request.get(path)).status(), path).toBe(404);
+  }
+  await page.goto("/typo");
+  await expect(page.getByRole("heading", { level: 1, name: "Thikana" })).toBeVisible();
+});
+
 test("the site has no Worker code, so requests are free and never hit a daily limit", () => {
   const config = readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "");
 

@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "vite build && cp dist/index.html dist/404.html",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -20,7 +20,7 @@
     "test:py": "python3 -I -B tests/test_pdf_to_feed.py",
     "lhci": "lhci autorun",
     "serve": "npm run build && wrangler dev --ip 127.0.0.1 --port 4173",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "vitest run tests/importer-io.test.ts && npm run build && wrangler deploy"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

@@ -68,7 +68,7 @@ export type ImportOptions = {
   dataDir: string;
   /** Where the new files go: `blocks.json` and one `<block>.json` each. */
   outDir: string;
-  /** Skip the shrink guards (block count, emptied block, class total). Validation still runs. */
+  /** Skip the shrink guards (missing block, emptied block, class total). Validation still runs. */
   allowShrink?: boolean;
   now?: Date;
 };

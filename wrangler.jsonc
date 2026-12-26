@@ -6,6 +6,7 @@
   "workers_dev": true,
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    // dist/404.html is a copy of the app: a mistyped address opens it, a missing file is a real 404.
+    "not_found_handling": "404-page"
   }
 }
