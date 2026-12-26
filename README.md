@@ -38,6 +38,7 @@ and refuses to build if `.env.example`, `.env.local` or `.dev.vars` exist.
 | `npm run size` | Entry JS budget (100 KB gzipped) |
 | `npm run gen:fixtures` | Regenerate the git-ignored sample feed in `fixtures/` |
 | `npm run pdf:feed -- <pdf> <out.json>` | Convert the university's aSc timetable PDF to a raw feed (Python 3, stdlib only; needs poppler) |
+| `npm run timetable -- <folder or PDFs>` | Put new timetables on the live site; asks first (see Loading a new timetable) |
 | `npm run sync:kv` | Import a feed: needs `FEED_FILE` and `SITE_URL`; writes the git-ignored `kv-bulk.json` and `kv-delete.json` (see Loading a new timetable) |
 | `npm run test:py` | The converter's Python unit tests (also run by `npm test`) |
 
@@ -57,31 +58,27 @@ lab) and busy times. Only lecture rooms reach KV.
 
 ## Loading a new timetable
 
-Run from the repo root, with the PDF and the feed outside the repo (here `~/timetables/`):
+Put the current PDFs, one per department, in a folder outside the repo, then:
 
 ```sh
-# 1. PDF → raw feed. Prints one line per page (room, kind, busy count) and per-block totals;
-#    exits 1 on a title, header or grid it cannot read.
-npm run pdf:feed -- ~/timetables/timetable.pdf ~/timetables/feed.json
-
-# 2. Validate and build the KV files, comparing with what the live site serves now.
-#    Add ALLOW_SHRINK=1 only for a deliberate shrink (fewer blocks, an emptied block, under half
-#    the classes), such as the first real load replacing the 27 sample blocks; it is logged loudly
-#    and validation still runs in full.
-FEED_FILE=~/timetables/feed.json SITE_URL=https://thikana.yamantakasingh.workers.dev npm run sync:kv
-
-# 3. Write the new data, then remove the blocks the new feed no longer has (wrangler is not a
-#    dependency; `npx wrangler@4 login` first; bulk delete asks before deleting).
-npx wrangler@4 kv bulk put kv-bulk.json --namespace-id 253087bf42b542e0a0f96cccaa86ba6a --remote
-npx wrangler@4 kv bulk delete kv-delete.json --namespace-id 253087bf42b542e0a0f96cccaa86ba6a --remote
-
-# 4. Delete the local KV files.
-rm kv-bulk.json kv-delete.json
+npm run timetable -- ~/timetables
 ```
 
-`kv-bulk.json` holds every `block:<id>`, then `blocks` and `sync`. `kv-delete.json` lists the
-`block:<id>` keys the live index has and the new feed drops (empty when the site was unreachable or
-never synced). Both are git-ignored and owner-only.
+It reads every PDF in the folder (or the files you name), combines them, compares the result with
+the live site, shows what it found and asks before publishing. Nothing is live until you answer `y`.
+
+- **Give it all current PDFs each time.** The site then shows exactly those, and a block that is
+  missing from them is removed (it says so first).
+- **Delete the old PDF when a new one arrives.** Two versions of one timetable are refused: they put
+  different classes in the same rooms at the same times.
+- A room is busy when any PDF uses it. Labs are dropped. Halls with under 10 classes a week are
+  held back and listed (`MIN_CLASSES` in `scripts/pdf-to-feed.py`).
+- It stops when blocks disappear or classes fall by more than half. If that is right (say, a new
+  semester), run it again with `ALLOW_SHRINK=1` in front.
+- First time only: `brew install poppler` and `npx wrangler@4 login`.
+
+The script is `scripts/load-timetable.sh`: `npm run pdf:feed` (PDFs to feed), `npm run sync:kv`
+(validate and build the upload), then `wrangler kv bulk put` and `bulk delete`.
 
 Room ids are `<block>-<room>` with only letters and digits after the dash (`508-A` in D2 →
 `D2-508A`); the floor is the room number's first digit. Titles ending `LAB` or `SS LAB` are labs,

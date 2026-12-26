@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Turn an aSc Timetables room PDF (one page per room) into Thikana's raw feed.
+"""Turn aSc Timetables room PDFs (one page per room) into Thikana's raw feed.
 
-    python3 -I scripts/pdf-to-feed.py <timetable.pdf> <out.json>
-    npm run pdf:feed -- <timetable.pdf> <out.json>
+    npm run pdf:feed -- <timetable.pdf or folder>... <out.json>
+
+`npm run timetable` (scripts/load-timetable.sh) runs this and then updates the site.
+Several PDFs, one per department, become one feed: a room is busy when any of them
+uses it. Halls with few classes are held back (MIN_CLASSES).
 
 Reads the PDF's text layer with `pdftotext -bbox` and renders each page with
 `pdftoppm -r 72` (1 pixel = 1 point) to see the grid lines: two adjacent periods
@@ -34,6 +37,12 @@ PERIODS = 8
 DAYS = {"Mo": 1, "Tu": 2, "We": 3, "Th": 4, "Fr": 5, "Sa": 6}
 ONLINE_TITLE = "Online"
 ROOM_KINDS = {"": "lecture", "T": "lecture", "LAB": "lab", "SS LAB": "lab"}
+# A hall with fewer classes a week than this is held back: the PDFs seen so far miss other
+# departments' classes, so it would look free while in use. User: "drop near-empty rooms".
+MIN_CLASSES = 10
+# Two departments cannot teach in one room at one time, so more clashes than this between two
+# PDFs means one is an old version of the other. A few are joint classes.
+MAX_CLASHES = 10
 # Labs whose PDF title does not say LAB. Source: user, 2026-12-26: 313 and 315 are the same
 # rooms as 413 and 415 one floor up, which are titled LAB. Not a rule for every number: 306 is
 # a lab while 406 and 506 are halls. 318 is titled LAB in the August 2026 PDF, not in December's.
@@ -330,7 +339,7 @@ def render_page(pdf: Path, page: int, workdir: Path) -> Image:
 # --- the feed ------------------------------------------------------------------
 
 
-def convert(pdf: Path, log=print) -> dict:
+def convert(pdf: Path) -> dict:
     bbox = run([tool("pdftotext"), "-bbox", str(pdf), "-"]).decode("utf-8", "replace")
     pages = parse_bbox(bbox)
     if not pages or len(pages) > MAX_PAGES:
@@ -344,7 +353,6 @@ def convert(pdf: Path, log=print) -> dict:
             try:
                 title = parse_title(page_title(words))
                 if title is None:
-                    log(f"page {number}: online, skipped")
                     continue
                 rid = room_id(title.block, title.room)
                 if rid in seen:
@@ -362,20 +370,78 @@ def convert(pdf: Path, log=print) -> dict:
             busy.setdefault(title.block, []).extend(
                 {"room": rid, "day": d, "start": s, "end": e} for d, s, e in slots
             )
-            log(f"page {number}: {rid} {title.kind} busy={len(slots)}")
+    return make_feed([{"block": b, "rooms": rooms[b], "busy": busy[b]} for b in rooms])
 
-    blocks = sorted(rooms)
+
+def make_feed(files: Sequence[dict]) -> dict:
+    files = sorted(files, key=lambda f: f["block"])
     return {
-        "index": {"blocks": [{"id": b, "name": f"Block {b}"} for b in blocks]},
+        "index": {"blocks": [{"id": f["block"], "name": f"Block {f['block']}"} for f in files]},
         "files": [
             {
-                "block": b,
-                "rooms": sorted(rooms[b], key=lambda r: r["id"]),
-                "busy": sorted(busy[b], key=lambda x: (x["room"], x["day"], x["start"])),
+                "block": f["block"],
+                "rooms": sorted(f["rooms"], key=lambda r: r["id"]),
+                "busy": sorted(f["busy"], key=lambda b: (b["room"], b["day"], b["start"], b["end"])),
             }
-            for b in blocks
+            for f in files
         ],
     }
+
+
+def clashes(a: dict, b: dict) -> int:
+    """Classes in `a` that share a room and some time with a class in `b`."""
+    taken: dict[tuple, list[dict]] = {}
+    for file in b["files"]:
+        for slot in file["busy"]:
+            taken.setdefault((slot["room"], slot["day"]), []).append(slot)
+    return sum(
+        any(s["start"] < t["end"] and t["start"] < s["end"] for t in taken.get((s["room"], s["day"]), []))
+        for file in a["files"]
+        for s in file["busy"]
+    )
+
+
+def merge(feeds: Sequence[dict]) -> dict:
+    """One feed from several PDFs: busy if any says so, a lab if any says so."""
+    rooms: dict[str, dict[str, dict]] = {}
+    busy: dict[str, dict[tuple, dict]] = {}
+    for i, feed in enumerate(feeds):
+        for j, earlier in enumerate(feeds[:i]):
+            if (count := clashes(feed, earlier)) > MAX_CLASHES:
+                raise ConvertError(
+                    f"PDFs {j + 1} and {i + 1} put {count} classes in the same rooms at the same "
+                    "times: is one an old version? Keep only the current one"
+                )
+        for file in feed["files"]:
+            known = rooms.setdefault(file["block"], {})
+            for room in file["rooms"]:
+                if room["id"] not in known or room["kind"] == "lab":
+                    known[room["id"]] = room
+            busy.setdefault(file["block"], {}).update(
+                {(s["room"], s["day"], s["start"], s["end"]): s for s in file["busy"]}
+            )
+    return make_feed(
+        [{"block": b, "rooms": rooms[b].values(), "busy": busy[b].values()} for b in rooms]
+    )
+
+
+def drop_thin(feed: dict) -> tuple[dict, list[str]]:
+    """The feed without halls under MIN_CLASSES, or blocks left with no hall; and those halls."""
+    held: list[str] = []
+    files = []
+    for file in feed["files"]:
+        count = {r["id"]: 0 for r in file["rooms"]}
+        for slot in file["busy"]:
+            count[slot["room"]] += 1
+        thin = {
+            r["id"] for r in file["rooms"] if r["kind"] == "lecture" and count[r["id"]] < MIN_CLASSES
+        }
+        held.extend(sorted(thin))
+        rooms = [r for r in file["rooms"] if r["id"] not in thin]
+        if any(r["kind"] == "lecture" for r in rooms):
+            busy = [s for s in file["busy"] if s["room"] not in thin]
+            files.append({"block": file["block"], "rooms": rooms, "busy": busy})
+    return make_feed(files), held
 
 
 def summary(feed: dict) -> list[str]:
@@ -398,25 +464,44 @@ def write_atomic(out: Path, feed: dict) -> None:
     os.replace(partial, out)
 
 
+def pdfs_in(paths: Sequence[str]) -> list[Path]:
+    """The PDFs named, and every PDF directly inside each folder named."""
+    found: list[Path] = []
+    for path in map(Path, paths):
+        if path.is_dir():
+            found.extend(sorted(p for p in path.iterdir() if p.suffix.lower() == ".pdf"))
+        elif path.is_file():
+            found.append(path)
+        else:
+            raise ConvertError(f"PDF not found: {path}")
+    if not found:
+        raise ConvertError("PDF not found: the folder has none")
+    return found
+
+
 def main(argv: Sequence[str]) -> int:
-    if len(argv) != 2:
-        print("usage: pdf-to-feed.py <timetable.pdf> <out.json>", file=sys.stderr)
+    if len(argv) < 2:
+        print("usage: pdf-to-feed.py <timetable.pdf or folder>... <out.json>", file=sys.stderr)
         return 2
-    pdf, out = Path(argv[0]), Path(argv[1])
+    out = Path(argv[-1])
     try:
-        if not pdf.is_file():
-            raise ConvertError("PDF not found")
         if not out.parent.is_dir():
             raise ConvertError("output folder not found")
-        feed = convert(pdf)
+        feeds = []
+        for number, pdf in enumerate(pdfs_in(argv[:-1]), start=1):
+            print(f"PDF {number}: {pdf.name}")
+            feeds.append(convert(pdf))
+        feed, held = drop_thin(merge(feeds))
         if not feed["files"]:
-            raise ConvertError("no rooms found")
+            raise ConvertError(f"no hall has {MIN_CLASSES} or more classes a week")
         write_atomic(out, feed)
     except ConvertError as e:
         print(f"pdf-to-feed failed: {e}", file=sys.stderr)
         return 1
     for line in summary(feed):
         print(line)
+    if held:
+        print(f"held back, under {MIN_CLASSES} classes a week: {' '.join(held)}")
     return 0
 
 

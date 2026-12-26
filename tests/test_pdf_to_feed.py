@@ -217,6 +217,60 @@ class Poppler(unittest.TestCase):
         self.assertEqual(pages[1][2], [])
 
 
+def feed_of(block: str, rooms: dict, busy: list) -> dict:
+    return {"files": [{"block": block,
+                       "rooms": [{"id": r, "floor": 1, "kind": k} for r, k in rooms.items()],
+                       "busy": [{"room": r, "day": d, "start": s, "end": e} for r, d, s, e in busy]}]}
+
+
+def week(room: str, count: int, first: int = 0) -> list:
+    """`count` different one-hour classes for `room`, starting at slot `first`."""
+    return [(room, 1 + i // 8, f"{9 + i % 8:02}:00", f"{10 + i % 8:02}:00")
+            for i in range(first, first + count)]
+
+
+class Merge(unittest.TestCase):
+    def test_a_room_is_busy_when_any_department_uses_it(self):
+        a = feed_of("D3", {"D3-101": "lecture"}, week("D3-101", 6))
+        b = feed_of("D3", {"D3-101": "lecture"}, week("D3-101", 6, first=6))
+        merged = ptf.merge([a, b])
+        self.assertEqual(len(merged["files"]), 1)
+        self.assertEqual(len(merged["files"][0]["rooms"]), 1)
+        self.assertEqual(len(merged["files"][0]["busy"]), 12)
+        self.assertEqual(merged["index"]["blocks"], [{"id": "D3", "name": "Block D3"}])
+
+    def test_lab_in_one_pdf_is_a_lab(self):
+        a = feed_of("D2", {"D2-317": "lecture"}, [])
+        b = feed_of("D2", {"D2-317": "lab"}, [])
+        for order in ([a, b], [b, a]):
+            self.assertEqual(ptf.merge(order)["files"][0]["rooms"][0]["kind"], "lab")
+
+    def test_two_versions_of_one_timetable_are_refused(self):
+        old = feed_of("D2", {"D2-103": "lecture"}, week("D2-103", 30))
+        new = feed_of("D2", {"D2-103": "lecture"}, week("D2-103", 30, first=5))
+        with self.assertRaisesRegex(ptf.ConvertError, "old version"):
+            ptf.merge([old, new])
+
+    def test_double_period_overlapping_single_counts_as_a_clash(self):
+        singles = [("D2-103", d, "09:00", "10:00") for d in range(1, 7)]
+        doubles = [("D2-103", d, "09:00", "11:00") for d in range(1, 7)]
+        self.assertEqual(ptf.clashes(feed_of("D2", {}, singles), feed_of("D2", {}, doubles)), 6)
+        after = [("D2-103", d, "10:00", "11:00") for d in range(1, 7)]
+        self.assertEqual(ptf.clashes(feed_of("D2", {}, singles), feed_of("D2", {}, after)), 0)
+
+
+class Thin(unittest.TestCase):
+    def test_holds_back_thin_halls_and_blocks_left_without_halls(self):
+        d2 = feed_of("D2", {"D2-101": "lecture", "D2-103": "lecture", "D2-207": "lab"},
+                     week("D2-101", 9) + week("D2-103", 10))
+        d3 = feed_of("D3", {"D3-107": "lecture", "D3-210": "lab"}, week("D3-107", 4))
+        kept, held = ptf.drop_thin(ptf.merge([d2, d3]))
+        self.assertEqual(held, ["D2-101", "D3-107"])
+        self.assertEqual([b["id"] for b in kept["index"]["blocks"]], ["D2"])
+        self.assertEqual([r["id"] for r in kept["files"][0]["rooms"]], ["D2-103", "D2-207"])
+        self.assertEqual({b["room"] for b in kept["files"][0]["busy"]}, {"D2-103"})
+
+
 class Cli(unittest.TestCase):
     def run_main(self, args: list) -> tuple[int, str]:
         err = io.StringIO()
@@ -234,6 +288,14 @@ class Cli(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("PDF not found", err)
             self.assertFalse(out.exists())
+
+    def test_a_folder_means_every_pdf_in_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ("b.pdf", "a.PDF", "notes.txt"):
+                (Path(tmp) / name).touch()
+            self.assertEqual([p.name for p in ptf.pdfs_in([tmp])], ["a.PDF", "b.pdf"])
+            with self.assertRaisesRegex(ptf.ConvertError, "PDF not found"):
+                ptf.pdfs_in([str(Path(tmp) / "none.pdf")])
 
     def test_summary_counts_rooms_by_kind(self):
         feed = {"files": [{"block": "D9", "rooms": [{"kind": "lecture"}, {"kind": "lab"}],
