@@ -606,3 +606,68 @@ describe("formatDuration", () => {
     expect(formatDuration(minutes)).toBe(label);
   });
 });
+
+describe("CampusClosed: the next open day", () => {
+  const closed = (day: number, hhmm: string, label: string, onSee = () => {}) =>
+    render(
+      <CampusClosed
+        day={day}
+        at={toMinutes(hhmm)}
+        picked={false}
+        onSeeOpen={() => {}}
+        next={{ label, onSee }}
+      />,
+    );
+
+  it("after close: offers 'See tomorrow' and hands the click to the caller", () => {
+    const onSee = vi.fn();
+    closed(THURSDAY, "17:00", "Tomorrow", onSee);
+
+    fireEvent.click(screen.getByRole("button", { name: "See tomorrow" }));
+
+    expect(onSee).toHaveBeenCalledTimes(1);
+  });
+
+  it("names a later day by its date, on a closed day too", () => {
+    closed(7, "08:00", "Mon 28 Dec");
+
+    expect(screen.getByRole("button", { name: "See Mon 28 Dec" })).toBeTruthy();
+  });
+
+  it("before opening offers only today's 'See 09:30'", () => {
+    closed(THURSDAY, "07:30", "Tomorrow");
+
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["See 09:30"]);
+  });
+});
+
+describe("RoomList: a later day", () => {
+  it("says nothing frees up again 'that day', not 'today'", () => {
+    render(<RoomList rooms={[]} at={MORNING} picked nextFree={null} otherDay />);
+
+    expect(screen.getByText("Nothing frees up again that day.")).toBeTruthy();
+    expect(screen.queryByText(/today/)).toBeNull();
+  });
+
+  it("'Show all' stays collapsed on coming back to a view it was opened at", () => {
+    const later = Array.from({ length: 8 }, (_, i) => ({
+      id: `B3-30${i}`,
+      floor: 3,
+      freeAt: "12:20",
+      freeUntil: "16:25",
+      restOfDay: true,
+    }));
+    const list = (laterKey: string) => (
+      <RoomList rooms={[]} at={MORNING} picked nextFree={null} later={later} laterKey={laterKey} />
+    );
+    const { rerender } = render(list("2026-12-17"));
+    fireEvent.click(screen.getByRole("button", { name: "Show all 8" }));
+
+    rerender(list("2026-12-18"));
+    rerender(list("2026-12-17"));
+
+    expect(screen.getByRole("button", { name: "Show all 8" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+  });
+});

@@ -13,15 +13,22 @@ type FreshnessBannersProps = {
   /** Exam-week ranges: the index's own, else CONFIG's. */
   examWeeks: ExamWeeks;
   now: Date;
+  /** ISO date the screen is showing, for exam week; today on campus when left out. */
+  date?: string;
 };
 
 /**
  * Calm notices above the list: the timetable is a sample (`CONFIG.sampleData`), the data is old,
  * or it is exam week. Renders nothing otherwise.
  */
-export function FreshnessBanners({ updatedAt, examWeeks, now }: FreshnessBannersProps) {
+export function FreshnessBanners({
+  updatedAt,
+  examWeeks,
+  now,
+  date = campusNow(now).isoDate,
+}: FreshnessBannersProps) {
   const stale = isStale(updatedAt, now);
-  const exam = inExamWeek(campusNow(now).isoDate, examWeeks);
+  const exam = inExamWeek(date, examWeeks);
   const sample = CONFIG.sampleData;
   if (!sample && !stale && !exam) return null;
   return (

@@ -61,8 +61,10 @@ type RoomListProps = {
   nextFree: number | null;
   /** From `laterRooms`: rooms that free up later today, muted below the free ones. */
   later?: readonly LaterRoom[];
-  /** Changes when the student picks another time or level: "Free later" collapses again. */
+  /** Changes when the student picks another day, time or level: "Free later" collapses again. */
   laterKey?: string;
+  /** True when the list is for a later day than today. */
+  otherDay?: boolean;
 };
 
 /** `168` → `2h 48m`, `45` → `45m`, `120` → `2h`. */
@@ -98,12 +100,13 @@ export function RoomList({
   nextFree,
   later = [],
   laterKey = "",
+  otherDay = false,
 }: RoomListProps) {
   const still = prefersReducedMotion();
   return (
     <>
       {rooms.length === 0 ? (
-        <NoRooms at={at} picked={picked} nextFree={nextFree} />
+        <NoRooms at={at} picked={picked} nextFree={nextFree} otherDay={otherDay} />
       ) : (
         <FreeList rooms={rooms} at={at} still={still} />
       )}
@@ -137,7 +140,7 @@ function FreeList({ rooms, at, still }: FreeListProps) {
 
 type LaterListProps = {
   later: readonly LaterRoom[];
-  /** A new value collapses the list again (a new time or level). */
+  /** A new value collapses the list again (a new day, time or level). */
   resetKey: string;
   still: boolean;
 };
@@ -151,8 +154,10 @@ type LaterListProps = {
  */
 function LaterList({ later, resetKey, still }: LaterListProps) {
   const listId = useId();
-  // Expanded only for the time and level it was opened at: no effect needed to reset.
+  // Expanded only for the day, time and level it was opened at: no effect needed to reset.
   const [openFor, setOpenFor] = useState<string | null>(null);
+  // Forgotten once the view changes, so coming back to it starts collapsed too.
+  if (openFor !== null && openFor !== resetKey) setOpenFor(null);
   const expanded = openFor === resetKey;
   const capped = later.length > LATER_PREVIEW_ROWS;
   const shown = capped && !expanded ? later.slice(0, LATER_PREVIEW_ROWS) : later;
@@ -386,12 +391,14 @@ export function EmptyCard({ title, titleAs: Title = "p", titleId, children }: Em
   );
 }
 
-function NoRooms({ at, picked, nextFree }: Omit<RoomListProps, "rooms" | "later">) {
+function NoRooms({ at, picked, nextFree, otherDay }: Omit<RoomListProps, "rooms" | "later">) {
   const title = picked ? `No rooms free at ${toHHMM(at)}` : "No rooms free right now";
   return (
     <EmptyCard title={title}>
       {nextFree === null ? (
-        <p className="max-w-[36ch] text-muted-foreground">Nothing frees up again today.</p>
+        <p className="max-w-[36ch] text-muted-foreground">
+          Nothing frees up again {otherDay ? "that day" : "today"}.
+        </p>
       ) : (
         <p className="max-w-[36ch] text-muted-foreground">
           Next room frees at{" "}
@@ -443,15 +450,18 @@ type CampusClosedProps = {
   picked: boolean;
   /** Called by the "See 09:30" button: the caller shows the list at `CONFIG.campusOpen`. */
   onSeeOpen: () => void;
+  /** The next open day, offered after close and on a closed day. */
+  next?: { label: string; onSee: () => void } | undefined;
 };
 
 /**
  * The closed state (DIRECTION.md § Campus closed): one card in the empty card's look
  * that replaces the list, the empty card and "Free later". Three bodies: a closed day,
  * before opening (plus a "See 09:30" button so an early student can plan), after close.
- * Every time and day name comes from `CONFIG`.
+ * The other two offer the next open day ("See tomorrow"). Every time and day name in the
+ * body comes from `CONFIG`.
  */
-export function CampusClosed({ day, at, picked, onSeeOpen }: CampusClosedProps) {
+export function CampusClosed({ day, at, picked, onSeeOpen, next }: CampusClosedProps) {
   const title = picked ? `Campus closed at ${toHHMM(at)}` : "Campus is closed";
   const closedDay = CONFIG.closedDays.includes(day);
   const beforeOpening = !closedDay && at < toMinutes(CONFIG.campusOpen);
@@ -467,6 +477,11 @@ export function CampusClosed({ day, at, picked, onSeeOpen }: CampusClosedProps) 
       {beforeOpening && (
         <Button variant="outline" onClick={onSeeOpen} className="mt-4 self-start tabular-nums">
           See {CONFIG.campusOpen}
+        </Button>
+      )}
+      {!beforeOpening && next && (
+        <Button variant="outline" onClick={next.onSee} className="mt-4 self-start tabular-nums">
+          See {next.label === "Tomorrow" ? "tomorrow" : next.label}
         </Button>
       )}
     </EmptyCard>

@@ -876,25 +876,25 @@ describe("App: campus closed", () => {
     expect(heading("Free at 15:35")).toBeTruthy();
   });
 
-  it("after close (17:00 IST): says closed at 16:25, back at 09:30, no button", async () => {
+  it("after close (17:00 IST): says closed at 16:25, back at 09:30, no 'See 09:30'", async () => {
     vi.setSystemTime(new Date("2026-12-17T11:30:00Z"));
     await openB3();
 
     expect(screen.getByRole("heading", { name: "Now · 17:00" })).toBeTruthy();
     closedCardTitle("Campus is closed");
     expect(screen.getByText("Lecture halls closed at 16:25. Back at 09:30.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
+    expect(screen.queryByRole("button", { name: "See 09:30" })).toBeNull();
     noRoomsUi();
   });
 
-  it("on Sunday at 11:52: closed all day, back Monday, no button", async () => {
+  it("on Sunday at 11:52: closed all day, back Monday, no 'See 09:30'", async () => {
     vi.setSystemTime(new Date("2026-12-20T06:22:00Z"));
     await openB3();
 
     expect(screen.getByRole("heading", { name: "Now · 11:52" })).toBeTruthy();
     closedCardTitle("Campus is closed");
     expect(screen.getByText("Closed on Sundays. Back Monday at 09:30.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^See / })).toBeNull();
+    expect(screen.queryByRole("button", { name: "See 09:30" })).toBeNull();
     noRoomsUi();
   });
 
@@ -1365,6 +1365,281 @@ describe("App: sample-data notice", () => {
       release(json(INDEX));
       await screen.findByRole("heading", { name: "Block B3" });
     });
+  });
+});
+
+function daySelect(): HTMLSelectElement {
+  const select = screen.getByRole("combobox", { name: "Day" });
+  if (!(select instanceof HTMLSelectElement)) throw new Error("the Day control is not a <select>");
+  return select;
+}
+/** Picks an option of the day select by its ISO date. */
+const pickDay = (isoDate: string) => fireEvent.change(daySelect(), { target: { value: isoDate } });
+const dayLabels = () => Array.from(daySelect().options, (o) => o.textContent);
+const chosenDayLabel = () => daySelect().selectedOptions[0]?.textContent;
+
+describe("App: day picker", () => {
+  // The clock is NOW, Thursday 2026-12-17 11:52 IST, unless a test moves it.
+  const FRI = "2026-12-18";
+  const SAT = "2026-12-19";
+  const MON = "2026-12-21";
+  const THU = "2026-12-17";
+  /** B3 plus a Friday class in B3-204 and a whole-day Monday class in B3-101. */
+  const WEEK: BlockFile = {
+    ...B3,
+    busy: [
+      ...B3.busy,
+      { room: "B3-204", day: 5, start: "09:30", end: "12:00" },
+      { room: "B3-101", day: 1, start: "09:30", end: "17:00" },
+    ],
+  };
+  const laterLabels = () =>
+    within(screen.getByRole("list", { name: "Rooms free later" }))
+      .getAllByRole("listitem")
+      .map((li) => li.getAttribute("aria-label"));
+  const heading = (name: string) => screen.getByRole("heading", { name });
+  const hasNow = () => timeOptions().some(([value]) => value === "now");
+
+  it("offers Day first, then Time and Level: Today, Tomorrow, then dates without Sunday", async () => {
+    await openB3();
+
+    const selects = screen.getAllByRole("combobox").map((s) => s.getAttribute("aria-label"));
+    expect(selects).toEqual(["Day", "Time", "Level"]);
+    expect(dayLabels()).toEqual([
+      "Today",
+      "Tomorrow",
+      "Sat 19 Dec",
+      "Mon 21 Dec",
+      "Tue 22 Dec",
+      "Wed 23 Dec",
+    ]);
+    expect(chosenDayLabel()).toBe("Today");
+  });
+
+  it("a later day lists that day's rooms under its own heading, at 09:30, without 'Now'", async () => {
+    await openB3(WEEK);
+
+    pickDay(FRI);
+
+    expect(heading("Free tomorrow at 09:30")).toBeTruthy();
+    expect(timeSelect().value).toBe("09:30");
+    expect(hasNow()).toBe(false);
+    expect(rowLabels()).toEqual([
+      "Free longest: B3-101, level 1, free for the rest of the day",
+      "B3-102, level 1, free for the rest of the day",
+      "B3-205, level 2, free for the rest of the day",
+    ]);
+    expect(laterLabels()).toEqual(["B3-204, level 2, free at 12:00 for the rest of the day"]);
+
+    pickDay(MON);
+
+    expect(heading("Free on Mon 21 Dec at 09:30")).toBeTruthy();
+    expect(rowLabels()).toEqual([
+      "Free longest: B3-102, level 1, free for the rest of the day",
+      "B3-204, level 2, free for the rest of the day",
+      "B3-205, level 2, free for the rest of the day",
+    ]);
+  });
+
+  it("keeps a picked time across later days, and Today goes back to Now", async () => {
+    await openB3(WEEK);
+    pickTime("11:20");
+
+    pickDay(FRI);
+    expect(heading("Free tomorrow at 11:20")).toBeTruthy();
+    pickDay(MON);
+    expect(heading("Free on Mon 21 Dec at 11:20")).toBeTruthy();
+
+    pickDay(THU);
+
+    expect(heading("Free now · 11:52")).toBeTruthy();
+    expect(timeSelect().value).toBe("now");
+    expect(hasNow()).toBe(true);
+    expect(rowLabels()).toHaveLength(3);
+  });
+
+  it("an empty later day says 'that day', not 'today'", async () => {
+    await openB3({
+      ...B3,
+      rooms: [{ id: "B3-101", floor: 1 }],
+      busy: [{ room: "B3-101", day: 5, start: "09:30", end: "17:00" }],
+    });
+
+    pickDay(FRI);
+
+    expect(screen.getByText("No rooms free at 09:30")).toBeTruthy();
+    expect(screen.getByText("Nothing frees up again that day.")).toBeTruthy();
+    expect(screen.queryByText("Nothing frees up again today.")).toBeNull();
+  });
+
+  it.each([
+    ["Friday", "2026-12-18T06:22:00Z", ["Today", "Tomorrow", "Mon 21 Dec", "Tue 22 Dec"]],
+    ["Saturday", "2026-12-19T06:22:00Z", ["Today", "Mon 21 Dec", "Tue 22 Dec", "Wed 23 Dec"]],
+    ["month end", "2027-02-27T06:22:00Z", ["Today", "Mon 1 Mar", "Tue 2 Mar", "Wed 3 Mar"]],
+    ["year end", "2026-12-30T06:22:00Z", ["Today", "Tomorrow", "Fri 1 Jan", "Sat 2 Jan"]],
+  ])("rolls over from a %s", async (_name, instant, firstFour) => {
+    vi.setSystemTime(new Date(instant));
+    await openB3();
+
+    expect(dayLabels().slice(0, 4)).toEqual(firstFour);
+  });
+
+  it("picks across the year end: Fri 1 Jan lists Friday's rooms", async () => {
+    vi.setSystemTime(new Date("2026-12-30T06:22:00Z"));
+    await openB3(WEEK);
+
+    pickDay("2027-01-01");
+
+    expect(heading("Free on Fri 1 Jan at 09:30")).toBeTruthy();
+    expect(laterLabels()).toEqual(["B3-204, level 2, free at 12:00 for the rest of the day"]);
+  });
+
+  it("uses the campus date, not the phone's zone", async () => {
+    const saved = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      // 00:30 on Fri 1 Jan in India; still Thu 31 Dec in Los Angeles and in UTC.
+      vi.setSystemTime(new Date("2026-12-31T19:00:00Z"));
+      expect(new Date().getDate()).toBe(31);
+      await openB3(WEEK);
+
+      expect(heading("Now · 00:30")).toBeTruthy();
+      expect(dayLabels().slice(0, 3)).toEqual(["Today", "Tomorrow", "Mon 4 Jan"]);
+      expect(daySelect().value).toBe("2027-01-01");
+      pickDay("2027-01-02");
+      expect(heading("Free tomorrow at 09:30")).toBeTruthy();
+    } finally {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    }
+  });
+
+  it("a chosen Tomorrow that becomes today shows Today and keeps the time; a passed date falls back", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(NOW);
+    await openB3(WEEK);
+    pickDay(FRI);
+
+    // 00:00 on Friday in India.
+    vi.setSystemTime(new Date("2026-12-17T18:30:00Z"));
+    act(() => vi.advanceTimersByTime(30_000));
+
+    expect(chosenDayLabel()).toBe("Today");
+    expect(daySelect().value).toBe(FRI);
+    expect(timeSelect().value).toBe("09:30");
+    expect(heading("Free at 09:30")).toBeTruthy();
+    expect(hasNow()).toBe(true);
+    expect(laterLabels()).toEqual(["B3-204, level 2, free at 12:00 for the rest of the day"]);
+
+    // Saturday: the chosen Friday has passed.
+    vi.setSystemTime(new Date("2026-12-19T06:22:00Z"));
+    act(() => vi.advanceTimersByTime(30_000));
+
+    expect(chosenDayLabel()).toBe("Today");
+    expect(daySelect().value).toBe(SAT);
+    expect(heading("Free at 09:30")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Rooms free later" })).toBeNull();
+  });
+
+  it("judges exam week by the chosen date", async () => {
+    await openB3(B3, { ...INDEX, examWeeks: [{ from: MON, to: "2026-12-26" }] });
+    const examBanner = () => screen.queryByRole("status", { name: /exam/i });
+    expect(examBanner()).toBeNull();
+
+    pickDay(MON);
+    expect(examBanner()).not.toBeNull();
+
+    pickDay(THU);
+    expect(examBanner()).toBeNull();
+  });
+
+  it("judges a stale timetable by now, not by the chosen date", async () => {
+    // 6 days old now; it would be 12 days old on Wed 23 Dec.
+    await openB3({ ...B3, updatedAt: "2026-12-11T06:22:00.000Z" });
+
+    pickDay("2026-12-23");
+
+    expect(screen.queryByRole("status", { name: /out of date/i })).toBeNull();
+    expect(screen.getByText("per timetable · updated 6 days ago")).toBeTruthy();
+  });
+
+  it("collapses 'Show all' when the day changes, both ways", async () => {
+    const file = manyLater();
+    await openB3({
+      ...file,
+      busy: [...file.busy, ...file.busy.map((b) => ({ ...b, day: 5 as const }))],
+    });
+    pickTime("11:20");
+    const laterRows = () =>
+      within(screen.getByRole("list", { name: "Rooms free later" })).getAllByRole("listitem");
+    fireEvent.click(screen.getByRole("button", { name: "Show all 17" }));
+
+    pickDay(FRI);
+    expect(laterRows()).toHaveLength(6);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 17" }));
+    expect(laterRows()).toHaveLength(17);
+
+    pickDay(THU);
+    pickTime("11:20");
+    expect(laterRows()).toHaveLength(6);
+  });
+
+  it.each([
+    ["after close on Thursday", "2026-12-17T11:30:00Z", "See tomorrow", FRI, "Free tomorrow"],
+    ["on Saturday evening", "2026-12-19T11:30:00Z", "See Mon 21 Dec", MON, "Free on Mon 21 Dec"],
+    ["on Sunday", "2026-12-20T06:22:00Z", "See tomorrow", MON, "Free tomorrow"],
+  ])(
+    "closed card %s: '%s' shows that day at 09:30, focus on the time select",
+    async (_name, instant, button, isoDate, title) => {
+      vi.setSystemTime(new Date(instant));
+      await openB3(WEEK);
+
+      fireEvent.click(screen.getByRole("button", { name: button }));
+
+      expect(heading(`${title} at 09:30`)).toBeTruthy();
+      expect(daySelect().value).toBe(isoDate);
+      expect(timeSelect().value).toBe("09:30");
+      expect(document.activeElement).toBe(timeSelect());
+      expect(screen.queryByText("Campus is closed")).toBeNull();
+      expect(rowLabels().length).toBeGreaterThan(0);
+    },
+  );
+
+  it("the closed card's button starts at 09:30 even after another time was picked", async () => {
+    vi.setSystemTime(new Date("2026-12-20T06:22:00Z"));
+    await openB3(WEEK);
+    pickTime("13:05");
+
+    fireEvent.click(screen.getByRole("button", { name: "See tomorrow" }));
+
+    expect(heading("Free tomorrow at 09:30")).toBeTruthy();
+  });
+
+  it("the block skeleton draws the same three boxes in the same row, so nothing shifts", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "B3");
+    let release: (r: Response) => void = () => {};
+    mockFetch({ block: () => new Promise<Response>((resolve) => (release = resolve)) });
+    render(<App />);
+    await screen.findByText("Loading timetable");
+    const row = () => document.querySelector("[data-select-row]");
+    const rowClass = row()?.className;
+    /** Width, height and grid span: what decides the geometry. */
+    const geometry = () =>
+      Array.from(row()?.children ?? [], (el) =>
+        ["h-11", "w-full", "sm:w-40", "col-span-2"].filter((c) => el.classList.contains(c)),
+      );
+    const skeleton = geometry();
+
+    release(json(blockFile("B3")));
+    await screen.findByRole("heading", { name: "Block B3" });
+
+    expect(skeleton).toEqual([
+      ["h-11", "w-full", "sm:w-40", "col-span-2"],
+      ["h-11", "w-full", "sm:w-40"],
+      ["h-11", "w-full", "sm:w-40"],
+    ]);
+    expect(geometry()).toEqual(skeleton);
+    expect(row()?.className).toBe(rowClass);
   });
 });
 

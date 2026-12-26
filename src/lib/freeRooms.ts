@@ -3,6 +3,7 @@ import { CONFIG } from "../config";
 
 const CAMPUS_TZ = "Asia/Kolkata";
 const MINUTES_PER_DAY = 1440;
+const DAY_MS = 86_400_000;
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export type Weekday = BlockFile["busy"][number]["day"];
@@ -64,6 +65,31 @@ export function campusNow(date: Date): { day: Weekday; minutes: number; isoDate:
   if (day === undefined) throw new RangeError("Could not resolve campus weekday");
   const minutes = Number(parts.hour) * 60 + Number(parts.minute);
   return { day, minutes, isoDate: `${parts.year}-${parts.month}-${parts.day}` };
+}
+
+/** A day the student can look at. */
+export type OpenDay = { isoDate: string; day: Weekday; label: string };
+
+/**
+ * Today first (always, even when closed), then the open days among the next 6. `isoDate`
+ * is the campus date (`campusNow`); the arithmetic stays in UTC, so the phone's time zone
+ * and daylight saving never move a date.
+ */
+export function openDaysFrom(isoDate: string): [today: OpenDay, ...later: OpenDay[]] {
+  const start = Date.parse(isoDate);
+  const dayAt = (offset: number): OpenDay => {
+    const date = new Date(start + offset * DAY_MS);
+    // "Mon, 28 Dec 2026 00:00:00 GMT"
+    const [weekday, dd, month] = date.toUTCString().replace(",", "").split(" ");
+    const dated = `${weekday} ${Number(dd)} ${month}`;
+    return {
+      isoDate: date.toISOString().slice(0, 10),
+      day: (date.getUTCDay() || 7) as Weekday,
+      label: offset === 0 ? "Today" : offset === 1 ? "Tomorrow" : dated,
+    };
+  };
+  const later = [1, 2, 3, 4, 5, 6].map(dayAt).filter((d) => !CONFIG.closedDays.includes(d.day));
+  return [dayAt(0), ...later];
 }
 
 function assertDay(day: number): void {

@@ -7,6 +7,7 @@ import {
   isCampusOpen,
   laterRooms,
   nextFreeAt,
+  openDaysFrom,
   toHHMM,
   toMinutes,
 } from "./freeRooms";
@@ -885,5 +886,92 @@ describe("laterRooms minute-scan oracle", () => {
       { id: "B3-205", floor: 4, freeAt: "12:20", freeUntil: "15:00", restOfDay: false },
       { id: "B3-301", floor: 5, freeAt: "13:00", freeUntil: "16:25", restOfDay: true },
     ]);
+  });
+});
+
+describe("openDaysFrom", () => {
+  const labels = (iso: string) => openDaysFrom(iso).map((d) => d.label);
+
+  it("lists today, tomorrow, then dated days with Sunday left out (from Thu 17 Dec)", () => {
+    expect(openDaysFrom("2026-12-17")).toEqual([
+      { isoDate: "2026-12-17", day: 4, label: "Today" },
+      { isoDate: "2026-12-18", day: 5, label: "Tomorrow" },
+      { isoDate: "2026-12-19", day: 6, label: "Sat 19 Dec" },
+      { isoDate: "2026-12-21", day: 1, label: "Mon 21 Dec" },
+      { isoDate: "2026-12-22", day: 2, label: "Tue 22 Dec" },
+      { isoDate: "2026-12-23", day: 3, label: "Wed 23 Dec" },
+    ]);
+  });
+
+  it("crosses the year end (from Wed 30 Dec)", () => {
+    expect(labels("2026-12-30")).toEqual([
+      "Today",
+      "Tomorrow",
+      "Fri 1 Jan",
+      "Sat 2 Jan",
+      "Mon 4 Jan",
+      "Tue 5 Jan",
+    ]);
+    expect(openDaysFrom("2026-12-30")[2]?.isoDate).toBe("2027-01-01");
+  });
+
+  it("crosses a month end, and says 'Tomorrow' only for the next calendar day (Sat 27 Feb)", () => {
+    expect(labels("2027-02-27")).toEqual([
+      "Today",
+      "Mon 1 Mar",
+      "Tue 2 Mar",
+      "Wed 3 Mar",
+      "Thu 4 Mar",
+      "Fri 5 Mar",
+    ]);
+  });
+
+  it("keeps a closed today first (Sun 20 Dec)", () => {
+    const [today, tomorrow] = openDaysFrom("2026-12-20");
+    expect(today).toEqual({ isoDate: "2026-12-20", day: 7, label: "Today" });
+    expect(tomorrow).toEqual({ isoDate: "2026-12-21", day: 1, label: "Tomorrow" });
+  });
+
+  it("gives only today when every day is closed", () => {
+    const saved = CONFIG.closedDays;
+    CONFIG.closedDays = [1, 2, 3, 4, 5, 6, 7];
+    try {
+      expect(labels("2026-12-17")).toEqual(["Today"]);
+    } finally {
+      CONFIG.closedDays = saved;
+    }
+  });
+
+  it("does not depend on the phone's time zone", () => {
+    const saved = process.env.TZ;
+    const expected = openDaysFrom("2026-12-30");
+    try {
+      for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago", "America/Santiago"]) {
+        process.env.TZ = zone;
+        expect(openDaysFrom("2026-12-30")).toEqual(expected);
+      }
+    } finally {
+      if (saved === undefined) delete process.env.TZ;
+      else process.env.TZ = saved;
+    }
+  });
+
+  it("for any date: 1-7 entries, strictly rising, none closed except today, weekdays right", () => {
+    for (let i = 0; i < 800; i++) {
+      const iso = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+      const days = openDaysFrom(iso);
+      expect(days[0].isoDate).toBe(iso);
+      expect(days.length).toBeGreaterThanOrEqual(1);
+      expect(days.length).toBeLessThanOrEqual(7);
+      days.forEach((d, n) => {
+        // Independent oracle: the clock-reading path, at noon IST on that date.
+        expect(d.day).toBe(campusNow(new Date(`${d.isoDate}T12:00:00+05:30`)).day);
+        if (n === 0) return;
+        expect(d.isoDate > (days[n - 1]?.isoDate ?? "")).toBe(true);
+        expect(CONFIG.closedDays).not.toContain(d.day);
+      });
+      // Six open days of any week: exactly Sunday is missing from the window.
+      expect(days.length).toBe(days[0].day === 7 ? 7 : 6);
+    }
   });
 });

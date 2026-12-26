@@ -20,6 +20,7 @@ import {
   isCampusOpen,
   laterRooms,
   nextFreeAt,
+  openDaysFrom,
   toHHMM,
   toMinutes,
 } from "@/lib/freeRooms";
@@ -457,37 +458,59 @@ function useNow(intervalMs: number): Date {
 
 type BlockScreenProps = { name: string; file: BlockFile; examWeeks: ExamWeeks };
 
-/** "Free" only while the campus is open: when it is closed, no room is free at that time. */
-function timeHeading(open: boolean, picked: boolean, time: string): string {
-  if (picked) return open ? `Free at ${time}` : `At ${time}`;
+/**
+ * "Free" only while the campus is open: when it is closed, no room is free at that time.
+ * `when` names a later day (" tomorrow"); those are always open, at a picked time.
+ */
+function timeHeading(open: boolean, picked: boolean, time: string, when: string): string {
+  if (picked) return open ? `Free${when} at ${time}` : `At ${time}`;
   return open ? `Free now · ${time}` : `Now · ${time}`;
 }
 
 /** The everyday screen: which rooms in this block are free now, or at a picked time. */
 function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
   const now = useNow(REFRESH_MS);
-  // null follows the clock ("now" mode); a number is a picked minute of today.
+  // null is today; otherwise the ISO date of a later day.
+  const [chosenDate, setChosenDate] = useState<string | null>(null);
+  // null follows the clock ("now" mode, today only); a number is a picked minute of the day.
   const [picked, setPicked] = useState<number | null>(null);
   // null shows every floor; a number narrows the lists to that floor.
   const [level, setLevel] = useState<number | null>(null);
   const timeSelect = useRef<HTMLSelectElement>(null);
 
-  // The day is always today on campus (IST), whatever the phone's own zone.
+  // Dates are the campus's (IST), whatever the phone's own zone.
   const campus = campusNow(now);
+  const days = openDaysFrom(campus.isoDate);
+  const [today, nextDay] = days;
+  // A chosen date that has passed is no longer listed: back to today.
+  const selected = days.find((d) => d.isoDate === chosenDate) ?? today;
+  const otherDay = selected !== today;
+  const when = !otherDay
+    ? ""
+    : selected.label === "Tomorrow"
+      ? " tomorrow"
+      : ` on ${selected.label}`;
   const at = picked ?? campus.minutes;
   const time = toHHMM(at);
-  const open = isCampusOpen(campus.day, at);
+  const open = isCampusOpen(selected.day, at);
   const floors = floorsOf(file);
   const shown = onFloor(file, level);
-  const rooms = freeRooms(shown, campus.day, at);
-  const nextFree = rooms.length === 0 ? nextFreeAt(shown, campus.day, at) : null;
-  const later = laterRooms(shown, campus.day, at);
+  const rooms = freeRooms(shown, selected.day, at);
+  const nextFree = rooms.length === 0 ? nextFreeAt(shown, selected.day, at) : null;
+  const later = laterRooms(shown, selected.day, at);
   const count = file.rooms.length;
 
   /** "See 09:30" picks the opening slot; the button goes away, so focus moves to the select. */
   const seeOpening = () => {
     setPicked(toMinutes(CONFIG.campusOpen));
     timeSelect.current?.focus();
+  };
+
+  /** A later day has no "now": keep a picked time, else start at opening. Today follows the clock. */
+  const chooseDay = (isoDate: string) => {
+    const isLater = days.slice(1).some((d) => d.isoDate === isoDate);
+    setChosenDate(isLater ? isoDate : null);
+    setPicked(isLater ? (picked ?? toMinutes(CONFIG.campusOpen)) : null);
   };
 
   return (
@@ -501,11 +524,30 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
         </p>
       </div>
 
-      <FreshnessBanners updatedAt={file.updatedAt} examWeeks={examWeeks} now={now} />
+      <FreshnessBanners
+        updatedAt={file.updatedAt}
+        examWeeks={examWeeks}
+        now={now}
+        date={selected.isoDate}
+      />
 
       <div className="flex flex-col gap-4">
-        <h3 className="font-serif text-display-sm">{timeHeading(open, picked !== null, time)}</h3>
-        <div className="flex gap-3">
+        <h3 className="font-serif text-display-sm">
+          {timeHeading(open, picked !== null, time, when)}
+        </h3>
+        <div data-select-row className={SELECT_ROW_CLASS}>
+          <select
+            aria-label="Day"
+            value={selected.isoDate}
+            onChange={(e) => chooseDay(e.currentTarget.value)}
+            className={cn(SELECT_CLASS, DAY_CLASS)}
+          >
+            {days.map((d) => (
+              <option key={d.isoDate} value={d.isoDate}>
+                {d.label}
+              </option>
+            ))}
+          </select>
           <select
             ref={timeSelect}
             aria-label="Time"
@@ -516,7 +558,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
             }}
             className={SELECT_CLASS}
           >
-            <option value={NOW_VALUE}>Now</option>
+            {!otherDay && <option value={NOW_VALUE}>Now</option>}
             {CONFIG.periodStarts.map((slot) => (
               <option key={slot} value={slot}>
                 {slot}
@@ -546,13 +588,29 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
         <RoomList
           rooms={rooms}
           later={later}
-          laterKey={`${picked ?? NOW_VALUE}:${level ?? ALL_LEVELS}`}
+          laterKey={`${selected.isoDate}:${picked ?? NOW_VALUE}:${level ?? ALL_LEVELS}`}
           at={at}
           picked={picked !== null}
           nextFree={nextFree}
+          otherDay={otherDay}
         />
       ) : (
-        <CampusClosed day={campus.day} at={at} picked={picked !== null} onSeeOpen={seeOpening} />
+        // Only today can be closed: later days are open ones, at open times.
+        <CampusClosed
+          day={today.day}
+          at={at}
+          picked={picked !== null}
+          onSeeOpen={seeOpening}
+          next={
+            nextDay && {
+              label: nextDay.label,
+              onSee: () => {
+                setChosenDate(nextDay.isoDate);
+                seeOpening();
+              },
+            }
+          }
+        />
       )}
 
       <FreshnessFooter updatedAt={file.updatedAt} now={now} />
@@ -563,13 +621,20 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
   );
 }
 
-// The time and level selects: a native select dressed as an outline control, 44 px,
-// hairline, muted on hover and press, global clay focus ring. 16 px text stops iOS from
-// zooming on focus. Two 160 px selects and the 12 px gap fit the 335 px column at 375 px;
-// `min-w-0` lets them share narrower screens. `time-select` in src/index.css adds the
-// chevron and, where supported, the styled base-select popup.
+// Day, time and level. On phones Day fills its own row and Time and Level halve the row
+// under it; from 640 px all three share one row. Three 160 px boxes and two gaps (504 px)
+// overflow the 464 px column, so `min-w-0` lets them shrink to equal thirds. Shared with
+// the skeleton.
+const SELECT_ROW_CLASS = "grid grid-cols-2 gap-3 sm:flex";
+const SELECT_BOX_CLASS = "h-11 w-full min-w-0 rounded-lg border border-border bg-card sm:w-40";
+const DAY_CLASS = "col-span-2";
+
+// A native select dressed as an outline control, 44 px, hairline, muted on hover and press,
+// global clay focus ring. 16 px text stops iOS from zooming on focus. `time-select` in
+// src/index.css adds the chevron and, where supported, the styled base-select popup.
 const SELECT_CLASS = cn(
-  "time-select h-11 w-40 min-w-0 cursor-pointer rounded-lg border border-border bg-card text-base text-foreground tabular-nums",
+  "time-select cursor-pointer text-base text-foreground tabular-nums",
+  SELECT_BOX_CLASS,
   "transition-[background-color,border-color] duration-150 ease-out [-webkit-tap-highlight-color:transparent]",
   "hover:border-border-strong hover:bg-muted active:bg-muted",
 );
@@ -630,9 +695,10 @@ function BlockSkeleton({ index }: { index: BlockIndex | null }) {
       />
       <div aria-hidden="true" className="flex flex-col gap-4">
         <SkeletonBar className="my-1 h-5 w-40" />
-        <div className="flex gap-3">
-          <div className="h-11 w-40 rounded-lg border border-border bg-card" />
-          <div className="h-11 w-40 rounded-lg border border-border bg-card" />
+        <div data-select-row className={SELECT_ROW_CLASS}>
+          <div className={cn(SELECT_BOX_CLASS, DAY_CLASS)} />
+          <div className={SELECT_BOX_CLASS} />
+          <div className={SELECT_BOX_CLASS} />
         </div>
       </div>
       <RoomListSkeleton />
