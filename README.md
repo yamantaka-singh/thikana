@@ -58,17 +58,26 @@ lab) and busy times. Only lecture rooms reach KV.
 
 ## Loading a new timetable
 
-Put the current PDFs, one per department, in a folder outside the repo, then:
+Keep the current PDFs outside the repo, one folder per block:
+
+```
+~/timetables/
+  D2/  AIT.pdf  CSE.pdf
+  D3/  AIT.pdf
+```
+
+Then:
 
 ```sh
 npm run timetable -- ~/timetables
 ```
 
-It reads every PDF in the folder (or the files you name), combines them, compares the result with
-the live site, shows what it found and asks before publishing. Nothing is live until you answer `y`.
+It reads each block's PDFs, compares the result with the live site, shows what it found and asks
+before publishing. Nothing is live until you answer `y`.
 
-- **Give it all current PDFs each time.** The site then shows exactly those, and a block that is
-  missing from them is removed (it says so first).
+- **A PDF that covers two blocks goes in both folders.** Only that block's rooms are read from it.
+- **To update a block, swap the PDF in its folder** and run the same command on the whole folder.
+  The site shows exactly the blocks in it, and a missing block is removed (it says so first).
 - **Delete the old PDF when a new one arrives.** Two versions of one timetable are refused: they put
   different classes in the same rooms at the same times.
 - A room is busy when any PDF uses it. Labs are dropped. Halls with under 10 classes a week are

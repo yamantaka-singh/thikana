@@ -289,13 +289,30 @@ class Cli(unittest.TestCase):
             self.assertIn("PDF not found", err)
             self.assertFalse(out.exists())
 
-    def test_a_folder_means_every_pdf_in_it(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            for name in ("b.pdf", "a.PDF", "notes.txt"):
-                (Path(tmp) / name).touch()
-            self.assertEqual([p.name for p in ptf.pdfs_in([tmp])], ["a.PDF", "b.pdf"])
+    def test_one_folder_per_block(self):
+        with tempfile.TemporaryDirectory(prefix="tt") as tmp:
+            root = Path(tmp)
+            for name in ("D2/b.pdf", "D2/a.PDF", "D2/notes.txt", "D3/a.pdf", "all.pdf"):
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).touch()
+            (root / "E1").mkdir()  # still waiting for its PDF
+            (root / ".git").mkdir()
+            found = [(str(p.relative_to(root)), block) for p, block in ptf.pdfs_in([tmp])]
+            self.assertEqual(found, [("all.pdf", None), ("D2/a.PDF", "D2"), ("D2/b.pdf", "D2"),
+                                     ("D3/a.pdf", "D3")])
+            self.assertEqual([b for _, b in ptf.pdfs_in([str(root / "D2")])], ["D2", "D2"])
             with self.assertRaisesRegex(ptf.ConvertError, "PDF not found"):
-                ptf.pdfs_in([str(Path(tmp) / "none.pdf")])
+                ptf.pdfs_in([str(root / "none.pdf")])
+            (root / "Block D2").mkdir()
+            with self.assertRaisesRegex(ptf.ConvertError, "not a block name"):
+                ptf.pdfs_in([tmp])
+
+    def test_a_block_folder_takes_only_its_own_rooms(self):
+        both = {"files": feed_of("D2", {"D2-103": "lecture"}, [])["files"]
+                + feed_of("D3", {"D3-107": "lecture"}, [])["files"]}
+        self.assertEqual([f["block"] for f in ptf.only_block(both, "D3")["files"]], ["D3"])
+        with self.assertRaisesRegex(ptf.ConvertError, "no B3 rooms"):
+            ptf.only_block(both, "B3")
 
     def test_summary_counts_rooms_by_kind(self):
         feed = {"files": [{"block": "D9", "rooms": [{"kind": "lecture"}, {"kind": "lab"}],

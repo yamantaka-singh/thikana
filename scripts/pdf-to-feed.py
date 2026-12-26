@@ -4,8 +4,9 @@
     npm run pdf:feed -- <timetable.pdf or folder>... <out.json>
 
 `npm run timetable` (scripts/load-timetable.sh) runs this and then updates the site.
-Several PDFs, one per department, become one feed: a room is busy when any of them
-uses it. Halls with few classes are held back (MIN_CLASSES).
+A folder holds one folder per block (D2/, D3/, ...), and only that block's rooms are read
+from the PDFs inside, so a PDF covering two blocks goes in both. Inside a block, a room is
+busy when any PDF uses it. Halls with few classes are held back (MIN_CLASSES).
 
 Reads the PDF's text layer with `pdftotext -bbox` and renders each page with
 `pdftoppm -r 72` (1 pixel = 1 point) to see the grid lines: two adjacent periods
@@ -464,19 +465,36 @@ def write_atomic(out: Path, feed: dict) -> None:
     os.replace(partial, out)
 
 
-def pdfs_in(paths: Sequence[str]) -> list[Path]:
-    """The PDFs named, and every PDF directly inside each folder named."""
-    found: list[Path] = []
+def pdfs_in(paths: Sequence[str]) -> list[tuple[Path, Optional[str]]]:
+    """Each PDF with the block whose folder it is in (None outside a block folder)."""
+    found: list[tuple[Path, Optional[str]]] = []
+
+    def add_folder(folder: Path) -> None:
+        block = folder.name if BLOCK_TOKEN.match(folder.name) else None
+        pdfs = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".pdf")
+        found.extend((pdf, block) for pdf in pdfs)
+
     for path in map(Path, paths):
         if path.is_dir():
-            found.extend(sorted(p for p in path.iterdir() if p.suffix.lower() == ".pdf"))
+            add_folder(path)
+            for sub in sorted(p for p in path.iterdir() if p.is_dir() and p.name[0] != "."):
+                if not BLOCK_TOKEN.match(sub.name):
+                    raise ConvertError(f"folder '{sub.name}' is not a block name like D2")
+                add_folder(sub)
         elif path.is_file():
-            found.append(path)
+            found.append((path, None))
         else:
             raise ConvertError(f"PDF not found: {path}")
     if not found:
         raise ConvertError("PDF not found: the folder has none")
     return found
+
+
+def only_block(feed: dict, block: str) -> dict:
+    files = [f for f in feed["files"] if f["block"] == block]
+    if not files:
+        raise ConvertError(f"no {block} rooms in this PDF, but it is in the {block} folder")
+    return make_feed(files)
 
 
 def main(argv: Sequence[str]) -> int:
@@ -488,9 +506,9 @@ def main(argv: Sequence[str]) -> int:
         if not out.parent.is_dir():
             raise ConvertError("output folder not found")
         feeds = []
-        for number, pdf in enumerate(pdfs_in(argv[:-1]), start=1):
-            print(f"PDF {number}: {pdf.name}")
-            feeds.append(convert(pdf))
+        for number, (pdf, block) in enumerate(pdfs_in(argv[:-1]), start=1):
+            print(f"PDF {number}: {block + '/' if block else ''}{pdf.name}", flush=True)
+            feeds.append(only_block(convert(pdf), block) if block else convert(pdf))
         feed, held = drop_thin(merge(feeds))
         if not feed["files"]:
             raise ConvertError(f"no hall has {MIN_CLASSES} or more classes a week")

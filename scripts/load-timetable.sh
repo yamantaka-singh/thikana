@@ -1,10 +1,10 @@
 #!/bin/zsh
 # Put new timetables on the live site: PDFs in, one question, done.
 #
-#   npm run timetable -- ~/timetables              every PDF in the folder
-#   npm run timetable -- cse.pdf ait.pdf           or name them, one per department
+#   npm run timetable -- ~/timetables
 #
-# Give it ALL current PDFs each time: the site then shows exactly these. Nothing is live
+# with one folder per block inside: ~/timetables/D2/*.pdf, ~/timetables/D3/*.pdf, ...
+# Always give it the whole folder: the site then shows exactly these blocks. Nothing is live
 # until you answer y. Needs poppler, and `npx wrangler@4 login` once.
 set -euo pipefail
 
