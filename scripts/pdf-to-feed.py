@@ -36,8 +36,8 @@ ONLINE_TITLE = "Online"
 ROOM_KINDS = {"": "lecture", "T": "lecture", "LAB": "lab", "SS LAB": "lab"}
 # Labs whose PDF title does not say LAB. Source: user, 2026-12-26: 313 and 315 are the same
 # rooms as 413 and 415 one floor up, which are titled LAB. Not a rule for every number: 306 is
-# a lab while 406 and 506 are halls.
-UNTITLED_LABS = {("D2", "313"), ("D2", "315")}
+# a lab while 406 and 506 are halls. 318 is titled LAB in the August 2026 PDF, not in December's.
+UNTITLED_LABS = {("D2", "313"), ("D2", "315"), ("D2", "318")}
 ROOM_TOKEN = re.compile(r"^(\d)\d{2}(?:-[A-Z])?$")
 BLOCK_TOKEN = re.compile(r"^[A-Z]{1,2}\d{1,2}$")
 TIME_RANGE = re.compile(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$")
