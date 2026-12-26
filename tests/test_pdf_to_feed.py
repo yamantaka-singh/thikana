@@ -113,6 +113,9 @@ class Titles(unittest.TestCase):
             "209 LAB D3": ("D3", "209", "lab"),
             "504 SS LAB D3": ("D3", "504", "lab"),
             "204 D3 T": ("D3", "204", "lecture"),
+            "313 D2": ("D2", "313", "lab"),  # untitled labs, see UNTITLED_LABS
+            "315 D2": ("D2", "315", "lab"),
+            "313 D3": ("D3", "313", "lecture"),
         }
         for text, (block, room, kind) in cases.items():
             with self.subTest(text=text):

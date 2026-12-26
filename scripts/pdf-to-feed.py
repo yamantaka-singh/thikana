@@ -34,6 +34,10 @@ PERIODS = 8
 DAYS = {"Mo": 1, "Tu": 2, "We": 3, "Th": 4, "Fr": 5, "Sa": 6}
 ONLINE_TITLE = "Online"
 ROOM_KINDS = {"": "lecture", "T": "lecture", "LAB": "lab", "SS LAB": "lab"}
+# Labs whose PDF title does not say LAB. Source: user, 2026-12-26: 313 and 315 are the same
+# rooms as 413 and 415 one floor up, which are titled LAB. Not a rule for every number: 306 is
+# a lab while 406 and 506 are halls.
+UNTITLED_LABS = {("D2", "313"), ("D2", "315")}
 ROOM_TOKEN = re.compile(r"^(\d)\d{2}(?:-[A-Z])?$")
 BLOCK_TOKEN = re.compile(r"^[A-Z]{1,2}\d{1,2}$")
 TIME_RANGE = re.compile(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$")
@@ -109,7 +113,8 @@ def parse_title(title: str) -> Optional[Title]:
     suffix = " ".join(t for t in tokens[1:] if t != blocks[0])
     if suffix not in ROOM_KINDS:
         raise ConvertError("unknown title shape")
-    return Title(block=blocks[0], room=tokens[0], kind=ROOM_KINDS[suffix])
+    kind = "lab" if (blocks[0], tokens[0]) in UNTITLED_LABS else ROOM_KINDS[suffix]
+    return Title(block=blocks[0], room=tokens[0], kind=kind)
 
 
 def room_id(block: str, room: str) -> str:
