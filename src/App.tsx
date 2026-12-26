@@ -14,7 +14,6 @@ import {
 } from "@/components/RoomList";
 import { MakerCorner } from "@/components/SiteLinks";
 import { Button } from "@/components/ui/button";
-import { campusOf } from "@/lib/campus";
 import {
   campusNow,
   freeRooms,
@@ -644,11 +643,7 @@ const SELECT_CLASS = cn(
   "hover:border-border-strong hover:bg-muted active:bg-muted",
 );
 
-/** The main campus's rows, as the picker first shows them (a test compares the two). */
-const PICKER_ROWS = Object.entries(CONFIG.blockRows).filter(
-  ([letters]) => campusOf(letters).id === CONFIG.campuses[0].id,
-);
-
+/** The main campus tab, as the picker first shows it (a test compares the two). */
 function PickerSkeleton() {
   return (
     <div className="flex flex-col gap-10">
@@ -669,7 +664,7 @@ function PickerSkeleton() {
           <SkeletonBar className="h-4 w-24" />
         </div>
         <div className="flex flex-col">
-          {PICKER_ROWS.map(([letters, size]) => (
+          {Object.entries(CONFIG.blockRows).map(([letters, size]) => (
             <div key={letters} data-picker-skeleton-row className={PICKER_ROW_CLASS}>
               <span className="flex h-14 items-center">
                 <SkeletonBar className="h-3 w-2.5" />
