@@ -21,3 +21,17 @@ test("picking tomorrow lists the halls that are free then", async ({ page }) => 
   const rows = page.getByRole("list", { name: "Free rooms" }).locator('[data-slot="room-id"]');
   await expect(rows).toHaveText(expected);
 });
+
+test("a dated day fits on one line in the narrow desktop box", async ({ page }) => {
+  await page.clock.install({ time: NOW });
+  await page.goto("/?block=B3");
+  const day = page.getByRole("combobox", { name: "Day" });
+
+  await day.selectOption({ label: "Wed 23 Dec" });
+
+  const spill = await day.evaluate((el) => [
+    el.scrollWidth - el.clientWidth,
+    el.scrollHeight - el.clientHeight,
+  ]);
+  expect(spill).toEqual([0, 0]);
+});

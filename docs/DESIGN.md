@@ -88,7 +88,7 @@ The format deliberately has no field for section, subject or faculty (Q2), so th
 
 ## Free-room rule
 
-For a chosen day and time `t` (the day is today, or one of the next 6 open days picked in the day select; a later day has no "now", only period starts):
+For a chosen day and time `t` (the day is today, or an open day among the next 6, picked in the day select; a later day has no "now", only period starts):
 
 - A room is **free** if no `busy` entry for that room on that day has `start <= t < end`.
 - **Campus hours** are 09:30 to 16:25 (period 1 start to period 8 end in the timetable PDF), Monday to Saturday (`CONFIG.campusOpen`, `CONFIG.campusClose`, `CONFIG.closedDays`). Outside those hours, and all day Sunday, nothing is free: the app shows a "campus closed" card instead of the list. Before opening on an open day the card offers "See 09:30".

@@ -508,7 +508,7 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
 
   /** A later day has no "now": keep a picked time, else start at opening. Today follows the clock. */
   const chooseDay = (isoDate: string) => {
-    const isLater = days.slice(1).some((d) => d.isoDate === isoDate);
+    const isLater = isoDate !== today.isoDate;
     setChosenDate(isLater ? isoDate : null);
     setPicked(isLater ? (picked ?? toMinutes(CONFIG.campusOpen)) : null);
   };
@@ -622,18 +622,16 @@ function BlockScreen({ name, file, examWeeks }: BlockScreenProps) {
 }
 
 // Day, time and level. On phones Day fills its own row and Time and Level halve the row
-// under it; from 640 px all three share one row. Three 160 px boxes and two gaps (504 px)
-// overflow the 464 px column, so `min-w-0` lets them shrink to equal thirds. Shared with
-// the skeleton.
+// under it; from 640 px all three share one row in equal thirds. Shared with the skeleton.
 const SELECT_ROW_CLASS = "grid grid-cols-2 gap-3 sm:flex";
-const SELECT_BOX_CLASS = "h-11 w-full min-w-0 rounded-lg border border-border bg-card sm:w-40";
+const SELECT_BOX_CLASS = "h-11 w-full min-w-0 rounded-lg border border-border bg-card";
 const DAY_CLASS = "col-span-2";
 
 // A native select dressed as an outline control, 44 px, hairline, muted on hover and press,
 // global clay focus ring. 16 px text stops iOS from zooming on focus. `time-select` in
 // src/index.css adds the chevron and, where supported, the styled base-select popup.
 const SELECT_CLASS = cn(
-  "time-select cursor-pointer text-base text-foreground tabular-nums",
+  "time-select cursor-pointer whitespace-nowrap text-base text-foreground tabular-nums",
   SELECT_BOX_CLASS,
   "transition-[background-color,border-color] duration-150 ease-out [-webkit-tap-highlight-color:transparent]",
   "hover:border-border-strong hover:bg-muted active:bg-muted",

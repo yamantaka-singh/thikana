@@ -128,9 +128,9 @@ One calm invite to put Thikana on the home screen (it opens like an app and work
 ## Day select
 A native `<select>`, first of the three, lets a student see which halls will be empty later in the week. Its accessible name is "Day".
 - **Options:** "Today", "Tomorrow", then "Mon 28 Dec" (no leading zero): the next 7 days counting today, without closed days. No past days and no calendar. "Tomorrow" is only ever the next calendar day, so on Saturday the second option is Monday's date. Dates are campus dates (IST), whatever the phone's zone (`openDaysFrom` in `src/lib/freeRooms.ts`).
-- **Later day:** the time select loses "Now" and starts at 09:30; a time already picked is kept, across later days too. The heading names the day: "Free tomorrow at 11:20", "Free on Mon 28 Dec at 11:20". An empty list says "Nothing frees up again that day." The exam-week banner follows the chosen date; the stale banner and the footer stay about now.
+- **Later day:** the time select loses "Now" and starts at 09:30; a time already picked is kept, across later days too. The heading names the day: "Free tomorrow at 11:20", "Free on Mon 28 Dec at 11:20". An empty list says "Nothing frees up again that day." The exam-week banner follows the chosen date and then reads "It's exam week that day"; the stale banner and the footer stay about now.
 - **Back to Today:** returns to "Now". A chosen date that has passed falls back to today; a chosen "Tomorrow" that becomes today after midnight reads "Today" and keeps the picked time.
-- **Look and place:** the time select's closed control exactly. On phones it fills its own row, with Time and Level halving the row under it (12 px gaps). From 640 px all three share one row in equal thirds of the 464 px column (146.7 px each; 160 px each would overflow it).
+- **Look and place:** the time select's closed control exactly. On phones it fills its own row, with Time and Level halving the row under it (12 px gaps). From 640 px all three share one row in equal thirds of the 464 px column (146.7 px each), and a label never wraps.
 
 ## Time select
 One native `<select>` sets the time (the day and level selects around it are described above and below); there is no separate Now button. The heading above it ("Free now · HH:MM", "Free at HH:MM") already names the time, so the select's accessible name is just "Time".

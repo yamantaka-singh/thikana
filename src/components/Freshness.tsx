@@ -21,14 +21,11 @@ type FreshnessBannersProps = {
  * Calm notices above the list: the timetable is a sample (`CONFIG.sampleData`), the data is old,
  * or it is exam week. Renders nothing otherwise.
  */
-export function FreshnessBanners({
-  updatedAt,
-  examWeeks,
-  now,
-  date = campusNow(now).isoDate,
-}: FreshnessBannersProps) {
+export function FreshnessBanners({ updatedAt, examWeeks, now, date }: FreshnessBannersProps) {
+  const today = campusNow(now).isoDate;
+  const shown = date ?? today;
   const stale = isStale(updatedAt, now);
-  const exam = inExamWeek(date, examWeeks);
+  const exam = inExamWeek(shown, examWeeks);
   const sample = CONFIG.sampleData;
   if (!sample && !stale && !exam) return null;
   return (
@@ -45,7 +42,10 @@ export function FreshnessBanners({
         </Banner>
       )}
       {exam && (
-        <Banner icon={<CalendarClock aria-hidden="true" />} title="It’s exam week">
+        <Banner
+          icon={<CalendarClock aria-hidden="true" />}
+          title={shown === today ? "It’s exam week" : "It’s exam week that day"}
+        >
           Thikana shows the regular timetable, which may not match exam seating.
         </Banner>
       )}

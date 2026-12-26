@@ -1547,7 +1547,8 @@ describe("App: day picker", () => {
     expect(examBanner()).toBeNull();
 
     pickDay(MON);
-    expect(examBanner()).not.toBeNull();
+    // Not "It's exam week": today is not in one.
+    expect(examBanner()?.textContent).toContain("It’s exam week that day");
 
     pickDay(THU);
     expect(examBanner()).toBeNull();
@@ -1626,7 +1627,7 @@ describe("App: day picker", () => {
     /** Width, height and grid span: what decides the geometry. */
     const geometry = () =>
       Array.from(row()?.children ?? [], (el) =>
-        ["h-11", "w-full", "sm:w-40", "col-span-2"].filter((c) => el.classList.contains(c)),
+        ["h-11", "w-full", "col-span-2"].filter((c) => el.classList.contains(c)),
       );
     const skeleton = geometry();
 
@@ -1634,9 +1635,9 @@ describe("App: day picker", () => {
     await screen.findByRole("heading", { name: "Block B3" });
 
     expect(skeleton).toEqual([
-      ["h-11", "w-full", "sm:w-40", "col-span-2"],
-      ["h-11", "w-full", "sm:w-40"],
-      ["h-11", "w-full", "sm:w-40"],
+      ["h-11", "w-full", "col-span-2"],
+      ["h-11", "w-full"],
+      ["h-11", "w-full"],
     ]);
     expect(geometry()).toEqual(skeleton);
     expect(row()?.className).toBe(rowClass);
