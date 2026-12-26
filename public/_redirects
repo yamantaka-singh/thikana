@@ -1,0 +1,3 @@
+# Apps installed before 2026-12-26 still ask for the old API addresses.
+/api/blocks /data/blocks.json 200
+/api/blocks/:id /data/:id.json 200

@@ -1,7 +1,7 @@
 [
   {
     "name": "entry JS (index-*.js, gzipped)",
-    "path": "dist/client/assets/index-*.js",
+    "path": "dist/assets/index-*.js",
     "limit": "100 KB",
     "gzip": true
   }

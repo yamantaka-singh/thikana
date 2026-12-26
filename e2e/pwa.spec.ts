@@ -1,8 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
+import { freeMoment } from "./timetable";
 
-// Fixtures: Thu 2026-12-17 11:52 IST, when block B3 has at least 3 free rooms.
-const NOW = new Date("2026-12-17T06:22:00Z");
-const BLOCK_FILE_PATH = "/api/blocks/B3";
+const BLOCK_FILE_PATH = "/data/D2.json";
 
 const freeRooms = (page: Page) =>
   page.getByRole("list", { name: "Free rooms" }).getByRole("listitem");
@@ -19,10 +18,10 @@ test("a picked block reloads offline from the service worker with the same rows"
       cspErrors.push(message.text());
     }
   });
-  await page.clock.install({ time: NOW });
+  await page.clock.install({ time: freeMoment() });
   await page.goto("/");
-  await page.getByRole("button", { name: "Block B3" }).click();
-  await expect(freeRooms(page).nth(2)).toBeVisible();
+  await page.getByRole("button", { name: "Block D2" }).click();
+  await expect(freeRooms(page).first()).toBeVisible();
   const onlineRows = await freeRooms(page).allTextContents();
 
   // Wait for the SW to take control, then reload so the block file is fetched through it.

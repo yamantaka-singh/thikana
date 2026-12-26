@@ -1,5 +1,5 @@
 // Cloudflare Web Analytics: cookie-free, no personal data. Loaded only when the
-// public build-time token VITE_CF_BEACON_TOKEN is set (see env.ts); otherwise a no-op.
+// public build-time token VITE_CF_BEACON_TOKEN is set (it ships to the browser, so it is no secret); otherwise a no-op.
 // Snippet shape: https://developers.cloudflare.com/web-analytics/get-started/
 
 const BEACON_SRC = "https://static.cloudflareinsights.com/beacon.min.js";

@@ -11,27 +11,17 @@ import {
 import type { BlockFile, BlockIndex } from "./types";
 
 // Importer core, pure: feed → parse → keep lecture rooms → copy only the
-// public §6.3 fields → validate → compare with the stored data → KV entries.
-// No Void imports and no I/O: shared/importer-io.ts feeds it, scripts/sync-kv.mjs
-// runs it (by hand, on a feed from scripts/pdf-to-feed.py), and scripts/serve-seeded.mjs
-// uses it to seed local KV. On any failure it throws a SyncFailure and nothing is written.
+// public §6.3 fields → validate → compare with the data the site has now.
+// No I/O: shared/importer-io.ts reads and writes the files. On any failure it throws a
+// SyncFailure and nothing is written.
 
 /** The raw feed: the block index plus one file per block. Untrusted. */
 export type RawFeed = { index: unknown; files: unknown[] };
 
-/** Stored under `sync` after a successful import. Failures are not stored (see the ADR). */
-export type SyncStatus = { ok: true; at: string };
+export type ImportResult = { index: BlockIndex; files: BlockFile[] };
 
-export type ImportResult = { index: BlockIndex; files: BlockFile[]; status: SyncStatus };
-
-/**
- * What the regression guards compare against: the data the site serves now. `blockIds`
- * also names the stored blocks a new feed drops (their `block:<id>` keys go stale).
- */
+/** What the regression guards compare against: the data the site has now (public/data). */
 export type Previous = { blockIds: readonly string[]; busyByBlock: ReadonlyMap<string, number> };
-
-/** One `wrangler kv bulk put` / KV bulk API item. `value` is the JSON text Void's `kv.get` decodes. */
-export type KvEntry = { key: string; value: string };
 
 /** Only rooms of this kind are public. Labs, restricted rooms and anything unknown are dropped. */
 const PUBLIC_ROOM_KIND = "lecture";
@@ -42,7 +32,7 @@ const SAFE_ERROR_CHARS = /[^A-Za-z0-9_.@:-]/g;
 /** Built-in error class names (TypeError, SyntaxError, AbortError, …). */
 const STANDARD_ERROR_NAME = /^([A-Z][A-Za-z]{0,40})?Error$/;
 
-// Raw feed schema: the sample fixtures and scripts/pdf-to-feed.py both write it.
+// Raw feed schema: scripts/pdf-to-feed.py writes it.
 // It only checks types and bounds sizes; formats are checked on the output.
 const rawText = z.string().max(MAX_RAW_TEXT);
 
@@ -177,9 +167,8 @@ export function toPrevious(index: unknown, files: ReadonlyMap<string, unknown>):
  * Refuse feeds that shrink suspiciously: fewer blocks, a block whose classes
  * vanish, or less than half the classes overall.
  *
- * If a drop is legitimate (blocks removed, a new real timetable replaces the sample),
- * run the sync once with ALLOW_SHRINK=1 (scripts/sync-kv.mjs), which passes no
- * baseline here; validation still runs in full.
+ * If a drop is legitimate (blocks removed, a new semester), run the import once with
+ * ALLOW_SHRINK=1, which passes no baseline here; validation still runs in full.
  */
 function checkRegression(previous: Previous, files: BlockFile[]): void {
   if (files.length < previous.blockIds.length) throw new SyncFailure("block_count_dropped");
@@ -200,20 +189,11 @@ function checkRegression(previous: Previous, files: BlockFile[]): void {
  */
 export function importFeed(raw: RawFeed, previous: Previous | null, at: string): ImportResult {
   try {
-    const { index, files } = normalise(raw, at);
-    if (previous) checkRegression(previous, files);
-    return { index, files, status: { ok: true, at } };
+    const result = normalise(raw, at);
+    if (previous) checkRegression(previous, result.files);
+    return result;
   } catch (e) {
     if (e instanceof SyncFailure) throw e;
     throw new SyncFailure(safeError(e));
   }
-}
-
-/** Every `block:<id>`, then `blocks`, then `sync`, as JSON text. */
-export function toKvEntries({ index, files, status }: ImportResult): KvEntry[] {
-  return [
-    ...files.map((file) => ({ key: `block:${file.block}`, value: JSON.stringify(file) })),
-    { key: "blocks", value: JSON.stringify(index) },
-    { key: "sync", value: JSON.stringify(status) },
-  ];
 }

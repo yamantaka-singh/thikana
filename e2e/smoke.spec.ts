@@ -1,29 +1,37 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import type { BlockIndex } from "../shared/types";
 
-test("GET /api/blocks serves the seeded index as cacheable JSON", async ({ request }) => {
-  const res = await request.get("/api/blocks");
-
-  expect(res.status()).toBe(200);
-  expect(res.headers()["content-type"]).toMatch(/^application\/json/);
-  expect(res.headers()["cache-control"]).toBe("public, max-age=300, stale-while-revalidate=86400");
-  const body = (await res.json()) as BlockIndex;
-  expect(body.blocks.map((b) => b.id)).toContain("B3");
-});
-
-test("pages and API answer with the security headers from public/_headers and the route", async ({
+test("the timetable is served as plain JSON files, with the security headers", async ({
   request,
 }) => {
-  const page = await request.get("/");
-  expect(page.headers()["content-security-policy"]).toContain("default-src 'self'");
-  expect(page.headers()["x-content-type-options"]).toBe("nosniff");
-  expect(page.headers()["x-frame-options"]).toBe("DENY");
+  const res = await request.get("/data/blocks.json");
+  expect(res.status()).toBe(200);
+  expect(res.headers()["content-type"]).toMatch(/^application\/json/);
+  const { blocks } = (await res.json()) as BlockIndex;
+  expect(blocks.map((b) => b.id)).toContain("D2");
 
-  const api = await request.get("/api/blocks");
-  expect(api.headers()["x-content-type-options"]).toBe("nosniff");
-  expect(api.headers()["cross-origin-resource-policy"]).toBe("same-origin");
-  expect(api.headers()["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-  expect(api.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  for (const path of ["/", "/data/D2.json"]) {
+    const headers = (await request.get(path)).headers();
+    expect(headers["content-security-policy"], path).toContain("default-src 'self'");
+    expect(headers["content-security-policy"], path).toContain("frame-ancestors 'none'");
+    expect(headers["x-content-type-options"], path).toBe("nosniff");
+    expect(headers["x-frame-options"], path).toBe("DENY");
+    expect(headers["referrer-policy"], path).toBe("strict-origin-when-cross-origin");
+  }
+});
+
+test("apps installed before the move still get the timetable from the old addresses", async ({
+  request,
+}) => {
+  for (const [old, now] of [
+    ["/api/blocks", "/data/blocks.json"],
+    ["/api/blocks/D2", "/data/D2.json"],
+  ] as const) {
+    const res = await request.get(old, { maxRedirects: 0 });
+    expect(res.status(), old).toBe(200);
+    expect(await res.json(), old).toEqual(await (await request.get(now)).json());
+  }
 });
 
 test("home page renders Thikana", async ({ page }) => {
@@ -67,12 +75,14 @@ test("service worker registers and activates", async ({ page, request }) => {
   expect(script.headers()["cache-control"] ?? "").not.toMatch(/immutable/);
 });
 
-test("the Worker has no cron trigger: /__void/scheduled is refused", async ({ request }) => {
-  // KV is loaded by hand (README, "Loading a new timetable"); the build has no cron, so Void generates no
-  // scheduled route. The path falls to Void's credential-gated internal route instead.
-  const res = await request.post("/__void/scheduled", {
-    data: { cron: "30 20 * * *", scheduledTime: Date.now() },
-  });
+test("the site has no Worker code, so requests are free and never hit a daily limit", () => {
+  const config = readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "");
 
-  expect([401, 403, 404]).toContain(res.status());
+  expect(Object.keys(JSON.parse(config)).sort()).toEqual([
+    "assets",
+    "compatibility_date",
+    "name",
+    "workers_dev",
+  ]);
+  expect(config).not.toContain("run_worker_first");
 });

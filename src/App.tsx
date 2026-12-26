@@ -42,7 +42,7 @@ const ALL_LEVELS = "all";
 // Our own API is trusted (ADR 0001), so the shape checks below are cheap structural
 // checks, not a schema library in the bundle.
 
-type Failure = "not-synced" | "unreachable" | "malformed";
+type Failure = "unreachable" | "malformed";
 type Loaded<T> = { ok: true; value: T } | { ok: false; failure: Failure };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -121,7 +121,6 @@ async function getJson<T>(url: string, accept: (v: unknown) => v is T): Promise<
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if (response.status === 503) return { ok: false, failure: "not-synced" };
   if (!response.ok) return { ok: false, failure: "unreachable" };
   try {
     const body: unknown = await response.json();
@@ -131,9 +130,9 @@ async function getJson<T>(url: string, accept: (v: unknown) => v is T): Promise<
   }
 }
 
-const fetchIndex = () => getJson("/api/blocks", isBlockIndex);
+const fetchIndex = () => getJson("/data/blocks.json", isBlockIndex);
 const fetchBlock = (id: string) =>
-  getJson(`/api/blocks/${encodeURIComponent(id)}`, (v): v is BlockFile => isBlockFile(v, id));
+  getJson(`/data/${encodeURIComponent(id)}.json`, (v): v is BlockFile => isBlockFile(v, id));
 
 // localStorage can throw (blocked storage, private modes): Thikana then simply
 // does not remember the block.
@@ -199,7 +198,7 @@ const hasBlockHint = () =>
 
 type Screen =
   | { kind: "loading"; index: BlockIndex | null; blockId: string | null }
-  | { kind: "not-synced" }
+  | { kind: "no-data" }
   | { kind: "error"; index: BlockIndex | null; blockId: string | null }
   | { kind: "picker"; index: BlockIndex; currentId: string | null }
   | { kind: "block"; index: BlockIndex; file: BlockFile }
@@ -295,16 +294,12 @@ export function App() {
     if (mine !== ticket.current) return;
     if (!result.ok) {
       if (result.failure === "malformed") storeBlock(null);
-      setScreen(
-        result.failure === "not-synced"
-          ? { kind: "not-synced" }
-          : { kind: "error", index: null, blockId: null },
-      );
+      setScreen({ kind: "error", index: null, blockId: null });
       return;
     }
     const index = result.value;
     if (index.blocks.length === 0) {
-      setScreen({ kind: "not-synced" });
+      setScreen({ kind: "no-data" });
       return;
     }
     const id = resolveBlock(index);
@@ -391,7 +386,7 @@ export function App() {
               ) : (
                 <PickerSkeleton />
               ))}
-            {screen.kind === "not-synced" && (
+            {screen.kind === "no-data" && (
               <StatePanel role="status" title="No timetable yet">
                 The timetable has not loaded yet. Check back soon.
               </StatePanel>
@@ -692,7 +687,7 @@ function BlockSkeleton({ index }: { index: BlockIndex | null }) {
         <SkeletonBar className="my-1 h-9 w-44" />
         <SkeletonBar className="my-1 h-4 w-28" />
       </div>
-      {/* The index is synced with the block files, so its banners match what will load. Before
+      {/* The index is loaded with the block files, so its banners match what will load. Before
           the index arrives (a remembered block opening first) only the sample notice is known. */}
       <FreshnessBanners
         updatedAt={index?.updatedAt ?? new Date().toISOString()}

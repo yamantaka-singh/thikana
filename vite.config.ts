@@ -1,17 +1,15 @@
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
-import { voidReact } from "@void/react/plugin";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { voidPlugin } from "void";
 
 export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   plugins: [
-    voidPlugin(),
-    voidReact(),
+    react(),
     tailwindcss(),
     VitePWA({
       registerType: "autoUpdate",
@@ -47,8 +45,8 @@ export default defineConfig({
       workbox: {
         // App shell, icons and the self-hosted woff2 fonts, so the app opens offline.
         globPatterns: ["**/*.{js,css,html,svg,png,ico,woff2}"],
-        // Never answer API calls or Void's internal endpoints with the app shell.
-        navigateFallbackDenylist: [/^\/api\//, /^\/__void\//, /\.txt$/],
+        // Never answer the timetable files with the app shell.
+        navigateFallbackDenylist: [/^\/data\//, /\.txt$/],
         clientsClaim: true,
         skipWaiting: true,
         runtimeCaching: [
@@ -56,13 +54,13 @@ export default defineConfig({
             // Fresh data first: an installed app must show new blocks and tonight's timetable on
             // the next launch, not one launch later. Offline, or after 3 s on a bad network, it
             // falls back to the last good copy. `no-cache` skips the browser's 5-minute HTTP copy.
-            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/"),
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/data/"),
             handler: "NetworkFirst",
             options: {
               cacheName: "api",
               networkTimeoutSeconds: 3,
               fetchOptions: { cache: "no-cache" },
-              // Never cache a 503 "not synced yet" or an opaque error as the last good copy.
+              // Never keep an error as the last good copy.
               cacheableResponse: { statuses: [200] },
               expiration: { maxEntries: 30 },
             },

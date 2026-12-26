@@ -70,12 +70,12 @@ const json = (body: unknown, status = 200) =>
 
 type Route = (url: string) => Response | Promise<Response>;
 
-/** fetch stub: `/api/blocks` → index (or override), `/api/blocks/<id>` → that block's file. */
+/** fetch stub: `/data/blocks.json` → index (or override), `/data/<id>.json` → that block's file. */
 function mockFetch(overrides: { index?: Route; block?: Route } = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url === "/api/blocks") return overrides.index ? overrides.index(url) : json(INDEX);
-    const match = /^\/api\/blocks\/([A-Z0-9]+)$/.exec(url);
+    if (url === "/data/blocks.json") return overrides.index ? overrides.index(url) : json(INDEX);
+    const match = /^\/data\/([A-Z0-9]+)\.json$/.exec(url);
     if (match?.[1]) return overrides.block ? overrides.block(url) : json(blockFile(match[1]));
     return json({ error: "not found" }, 404);
   });
@@ -117,7 +117,7 @@ describe("App: block resolution", () => {
     const names = blockButtons().map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual(MAIN_TILES.map(tileName));
     expect(screen.getByRole("button", { name: "Block B3" }).tagName).toBe("BUTTON");
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json"]);
   });
 
   it("picking B3 saves it, puts ?block=B3 in the URL and fetches the block file", async () => {
@@ -130,7 +130,7 @@ describe("App: block resolution", () => {
     expect(await screen.findByRole("heading", { name: "Block B3" })).toBeTruthy();
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("B3");
     expect(window.location.search).toBe("?block=B3");
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/B3"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/B3.json"]);
     expect(screen.getByText("3 lecture halls")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Which block are you in?" })).toBeNull();
   });
@@ -142,7 +142,7 @@ describe("App: block resolution", () => {
 
     expect(await screen.findByRole("heading", { name: "Block B3" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Which block are you in?" })).toBeNull();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/B3"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/B3.json"]);
   });
 
   it("?block=D8 pre-selects D8, ahead of the stored block", async () => {
@@ -152,7 +152,7 @@ describe("App: block resolution", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Block D8" })).toBeTruthy();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/D8"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/D8.json"]);
   });
 
   it("?block=D8 requests the block file alongside the index and waits for the index", async () => {
@@ -166,7 +166,9 @@ describe("App: block resolution", () => {
     render(<App />);
 
     // Both requests are in flight while neither has answered.
-    await waitFor(() => expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/D8"]));
+    await waitFor(() =>
+      expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/D8.json"]),
+    );
 
     // The block file alone is not enough: the index must list D8 first.
     releaseBlock(json(blockFile("D8")));
@@ -176,7 +178,7 @@ describe("App: block resolution", () => {
 
     releaseIndex(json(INDEX));
     expect(await screen.findByRole("heading", { name: "Block D8" })).toBeTruthy();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/D8"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/D8.json"]);
   });
 
   it("?block=C9 (not in the index) shows the picker and ignores C9's block file", async () => {
@@ -186,7 +188,9 @@ describe("App: block resolution", () => {
       index: () => new Promise<Response>((resolve) => (releaseIndex = resolve)),
     });
     render(<App />);
-    await waitFor(() => expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C9"]));
+    await waitFor(() =>
+      expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/C9.json"]),
+    );
     // C9's (valid) file arrives before the index does.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
@@ -196,7 +200,7 @@ describe("App: block resolution", () => {
     expect(screen.queryByRole("heading", { name: "Block C9" })).toBeNull();
     expect(screen.queryByRole("button", { name: /change block/i })).toBeNull();
     expect(window.location.search).toBe("");
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C9"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/C9.json"]);
   });
 
   it("drops an unlisted ?block= file unread and opens the stored block instead", async () => {
@@ -210,7 +214,7 @@ describe("App: block resolution", () => {
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "Block B3" })).toBeTruthy();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/C9", "/api/blocks/B3"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/C9.json", "/data/B3.json"]);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("B3");
     expect(window.location.search).toBe("");
   });
@@ -222,7 +226,7 @@ describe("App: block resolution", () => {
     render(<App />);
 
     await pickerHeading();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json"]);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(window.location.search).toBe("");
   });
@@ -236,7 +240,7 @@ describe("App: block resolution", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(screen.queryByRole("heading", { name: "Block Z9" })).toBeNull();
     // Z9 is shaped like an id, so its file was requested early, then ignored.
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/Z9"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/Z9.json"]);
   });
 
   it("Change block returns to the picker with the current block marked", async () => {
@@ -444,7 +448,7 @@ describe("App: blocks without a timetable are coming soon", () => {
     const heading = await screen.findByRole("heading", { name: "A1 is coming soon" });
     expect(document.activeElement).toBe(heading);
     expect(screen.getByText("Thikana does not have this block’s timetable yet.")).toBeTruthy();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json"]);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(window.location.search).toBe("");
   });
@@ -504,7 +508,7 @@ describe("App: D6 is the library", () => {
     expect(screen.getByText(/404/).textContent).toBe(
       "Lecture halls: 404 Not Found. Quiet: 200 OK. Shh.",
     );
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/B3"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/B3.json"]);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("B3");
     expect(window.location.search).toBe("");
   });
@@ -537,7 +541,7 @@ describe("App: D6 is the library", () => {
     render(<App />);
 
     expect(await card()).toBeTruthy();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json"]);
   });
 
   it("the Shh wobbles once, except under reduced motion", async () => {
@@ -590,8 +594,8 @@ describe("App: loading and failure states", () => {
     expect(screen.getByRole("radiogroup", { name: "Campus" })).toBeTruthy();
   });
 
-  it("503 shows the calm 'No timetable yet' state", async () => {
-    mockFetch({ index: () => json({ error: "not synced" }, 503) });
+  it("an index without blocks shows the calm 'No timetable yet' state", async () => {
+    mockFetch({ index: () => json(indexOf([])) });
     render(<App />);
 
     expect(await screen.findByRole("heading", { name: "No timetable yet" })).toBeTruthy();
@@ -616,7 +620,7 @@ describe("App: loading and failure states", () => {
 
     await pickerHeading();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/blocks.json"]);
   });
 
   it("a non-OK block fetch shows the error, keeps the key, and Retry refetches the block", async () => {
@@ -629,12 +633,12 @@ describe("App: loading and failure states", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe("B3");
 
     fetchMock.mockImplementation(async (input) =>
-      String(input) === "/api/blocks" ? json(INDEX) : json(blockFile("B3", 1)),
+      String(input) === "/data/blocks.json" ? json(INDEX) : json(blockFile("B3", 1)),
     );
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
 
     expect(await screen.findByText("1 lecture hall")).toBeTruthy();
-    expect(calledUrls(fetchMock)).toEqual(["/api/blocks", "/api/blocks/B3", "/api/blocks/B3"]);
+    expect(calledUrls(fetchMock)).toEqual(["/data/blocks.json", "/data/B3.json", "/data/B3.json"]);
   });
 
   it("a rejected block request shows the error with Retry and keeps the key", async () => {
@@ -1686,7 +1690,7 @@ describe("App: motion fallbacks", () => {
     stubReducedMotion();
     expect("startViewTransition" in document).toBe(false);
     window.localStorage.setItem(STORAGE_KEY, "B3");
-    mockFetch({ block: (url) => json(url.endsWith("/B3") ? B3 : blockFile("D1")) });
+    mockFetch({ block: (url) => json(url.endsWith("/B3.json") ? B3 : blockFile("D1")) });
     render(<App />);
     await screen.findByRole("heading", { name: "Block B3" });
     expect(rowLabels()).toEqual([

@@ -5,11 +5,8 @@
 #
 # with one folder per block inside: ~/timetables/D2/*.pdf, ~/timetables/D3/*.pdf, ...
 # Always give it the whole folder: the site then shows exactly these blocks. Nothing is live
-# until you answer y. Needs poppler, and `npx wrangler@4 login` once.
+# until you answer y. Needs poppler, and `npx wrangler login` once.
 set -euo pipefail
-
-export SITE_URL=https://thikana.yamantakasingh.workers.dev
-NAMESPACE=(--namespace-id 253087bf42b542e0a0f96cccaa86ba6a --remote)
 
 (( $# )) || { print -u2 "usage: npm run timetable -- <timetable.pdf or folder>..."; exit 2 }
 # npm runs this from the repo root; paths are relative to where the command was typed.
@@ -23,19 +20,22 @@ cd "${0:A:h}/.."
 [[ -d /opt/homebrew/opt/node/bin ]] && PATH="/opt/homebrew/opt/node/bin:$PATH"
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"; rm -f kv-bulk.json kv-delete.json' EXIT
+trap 'rm -rf "$work"' EXIT
 
 python3 -I scripts/pdf-to-feed.py "${inputs[@]}" "$work/feed.json"
-FEED_FILE="$work/feed.json" npm run --silent sync:kv || {
+node scripts/import-feed.mjs "$work/feed.json" "$work/data" || {
   print -u2 "Nothing was published. If the drop is real (say, a new semester), run it again with ALLOW_SHRINK=1 in front."
   exit 1
 }
-removed=$(<kv-delete.json)
-[[ $removed == '[]' ]] || print "These blocks will be REMOVED from the site: $removed"
 
 read -r "answer?Publish this to the live site? [y/N] " || true
 [[ $answer == [yY] ]] || { print "Nothing was published."; exit 0 }
 
-npx --yes wrangler@4 kv bulk put kv-bulk.json $NAMESPACE
-[[ $removed == '[]' ]] || npx --yes wrangler@4 kv bulk delete kv-delete.json $NAMESPACE --force
-print "Published. Phones show it on their next launch, within a minute or two."
+rm -f public/data/*.json
+cp "$work"/data/*.json public/data/
+npm run deploy || {
+  print -u2 "Not published. The new timetable is in public/data: run 'npm run deploy' to try again."
+  exit 1
+}
+print "Published. Phones show it on their next launch."
+print "Now save it in git: git add public/data && git commit -m 'data: new timetable'"

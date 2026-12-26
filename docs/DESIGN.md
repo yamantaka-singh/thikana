@@ -31,11 +31,11 @@ Status: design agreed on 2026-12-17. No code yet.
 | Q21 | Native app / Rust | PWA only for now. If a store app is ever needed: Tauri 2, wrapping the same React UI. The importer is in TypeScript. |
 | Q22 | Styling | Tailwind + shadcn/ui. Light mode first, then dark mode via `dark:` variants. |
 | Q23 | Language | TypeScript throughout. The data format is one shared type. |
-| Q24 | Hosting | Void (VoidZero's Vite deploy platform) on Cloudflare. |
+| Q24 | Hosting | Static files on Cloudflare, no server code, published with wrangler. (Was Void with a Worker and KV until 2026-12-26; see ADR 0001.) |
 | Q25 | Visual identity | Start from Anthropic's palette and calm, warm, generous-spacing feel. No Anthropic name or logo. Free fonts only. All colours live in one tokens file; the final palette is decided later. |
 | Q26/Q28 | Animation | Motion for list, card and gesture animation. CSS and View Transitions for screen changes. rough-notation, loaded after first paint, for hand-drawn highlights. GSAP only for a future marketing page. Respects `prefers-reduced-motion`. |
 | Q27 | Speed budget | See below. |
-| Q29 | Sync | The maintainer converts the university's aSc timetable PDF to a feed, imports it with `npm run sync:kv` and writes per-block JSON to KV with wrangler; a Cloudflare Worker serves it. (Was a nightly GitHub Actions job on the sample feed, and before that a scheduled Worker. See ADR 0001 and README § Loading a new timetable.) |
+| Q29 | Timetable | The maintainer runs `npm run timetable` on the university's aSc timetable PDFs. It writes one JSON file per block to `public/data/` and publishes the site. See README § Loading a new timetable. |
 
 ## Architecture
 
@@ -44,19 +44,17 @@ aSc Timetables PDF (one page per room; private, never in the repo)
         │  scripts/pdf-to-feed.py on the maintainer's laptop:
         │  rooms, floors, kinds, busy times; no names, ids, sections, subjects
         ▼
-npm run sync:kv (importer, FEED_FILE=…)
+scripts/import-feed.mjs
   - normalise the feed, drop labs
-  - validate against the shared type and the data the site serves now;
+  - validate against the shared type and the data in public/data;
     on failure write nothing (old data stays)
-  - write kv-bulk.json and kv-delete.json (stale block keys)
         ▼
-wrangler kv bulk put / bulk delete --remote (by hand)
-        │
+public/data/blocks.json, public/data/<block>.json (committed)
+        │  npm run deploy: vite build, then wrangler uploads dist/
         ▼
-Worker route  GET /data/blocks.json, GET /data/<block>.json
-        │  (a session check is added here if IT demands login)
+Cloudflare static assets: files only, no Worker code
         ▼
-PWA (Vite + React, deployed with Void)
+PWA (Vite + React)
   - block picker, choice kept in localStorage
   - computes free rooms on the device
   - service worker caches the app shell and the last block file for offline use
@@ -69,7 +67,7 @@ Times are local campus time (Asia/Kolkata), `HH:MM`, 24-hour. `day` is 1 = Monda
 ```ts
 // blocks.json
 type BlockIndex = {
-  updatedAt: string;              // ISO 8601 timestamp of the last successful sync
+  updatedAt: string;              // ISO 8601, when the timetable was last loaded
   blocks: { id: string; name: string }[];
 };
 
@@ -84,7 +82,7 @@ type BlockFile = {
 
 The format deliberately has no field for section, subject or faculty (Q2), so that information cannot leak through the file.
 
-**Blocks and campuses.** The live data has D2 (AIT-CSE lecture rooms) for now; D3 and any D2 room with under 10 classes a week are held back, because the PDF lists only AIT-CSE classes and other departments likely use them, both on the main campus; more blocks come as timetables arrive. The sample feed for local development has 27 blocks on two campuses: A1–A3, B1–B5, C1–C3, D1–D5, D7, D8, DD1 and DD2 on the main campus, E1–E7 on Adesh campus. The picker always shows every main-campus block (`CONFIG.blockRows`); one without a timetable in the feed opens a short "coming soon" card. Adesh campus is one "coming soon" card, with no block names, until the feed has an E block. D6 is the library: it has no file in the feed, and its picker tile (`CONFIG.library`) opens a short joke card instead of rooms. The format has no campus field, so the app infers it from the id (`CONFIG.campuses`: ids starting `E` are Adesh, everything else is main) until the feed carries one. Both campuses use the same hours and period grid. The sample feed (`npm run gen:fixtures`, run by `npm install`) has 7 levels (0–6) of 15 rooms per block, 105 rooms each.
+**Blocks and campuses.** The live data has D2 (AIT-CSE lecture rooms) for now; D3 and any D2 room with under 10 classes a week are held back, because the PDF lists only AIT-CSE classes and other departments likely use them, both on the main campus; more blocks come as timetables arrive. The picker always shows every main-campus block (`CONFIG.blockRows`); one without a timetable in the feed opens a short "coming soon" card. Adesh campus is one "coming soon" card, with no block names, until the feed has an E block. D6 is the library: it has no file in the feed, and its picker tile (`CONFIG.library`) opens a short joke card instead of rooms. The format has no campus field, so the app infers it from the id (`CONFIG.campuses`: ids starting `E` are Adesh, everything else is main) until the feed carries one. Both campuses use the same hours and period grid.
 
 ## Free-room rule
 
@@ -111,9 +109,8 @@ These are enforced in CI:
 
 1. IT's real feed format. The importer is written once a sample arrives.
 2. IT's answer on whether room status may be shown publicly, which decides Q11 and Q20.
-3. How Void configures scheduled Workers and storage. Check the live docs at void.cloud when building.
-4. Whether the feed includes exam-week schedules (Q8).
-5. The final palette and fonts.
+3. Whether the feed includes exam-week schedules (Q8).
+4. The final palette and fonts.
 
 ## Out of scope for v1
 

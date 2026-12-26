@@ -1,9 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// Kept separate from vite.config.ts on purpose: voidPlugin() boots the
-// Cloudflare Workers runtime, which unit tests do not need. Route tests mock
-// `void/kv` with tests/stubs/kv.ts instead.
+// Kept separate from vite.config.ts on purpose: unit tests need neither Tailwind nor the PWA build.
 export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },

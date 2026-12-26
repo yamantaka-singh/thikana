@@ -1,5 +1,4 @@
 {
-  "extends": "./.void/tsconfig.json",
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
@@ -15,20 +14,18 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "noEmit": true,
-    "types": ["void/env", "node"],
-    "paths": { "@/*": ["./src/*"], "void/routes": ["./.void/routes.d.ts"] }
+    "types": ["node"],
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
   "include": [
     "src",
-    "routes",
-    "crons",
     "shared",
     "tests",
     "e2e",
-    "env.ts",
     "vite.config.ts",
     "vitest.config.ts",
-    "void.config.ts",
     "playwright.config.ts"
   ]
 }

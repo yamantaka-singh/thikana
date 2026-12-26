@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -8,14 +7,12 @@ import {
   type RawFeed,
   SyncFailure,
   safeError,
-  toKvEntries,
   toPrevious,
 } from "../shared/importer";
-import { loadFixtures } from "../shared/importer-io";
 import { BlockFileSchema, BlockIndexSchema, MAX_ERROR_LENGTH } from "../shared/schema";
-import { BLOCK_ID, type BlockFile, type BlockIndex, ROOM_ID } from "../shared/types";
+import type { BlockFile, BlockIndex } from "../shared/types";
 
-// Raw feed shape as the fixtures carry it (typed view for the tests only).
+// Raw feed shape as scripts/pdf-to-feed.py writes it, plus the private fields it must never carry.
 type RawRoom = { id: string; floor: number; kind: string };
 type RawBusy = {
   room: string;
@@ -30,56 +27,44 @@ type RawFile = { block: string; rooms: RawRoom[]; busy: RawBusy[] };
 type RawIndex = { blocks: { id: string; name: string }[] };
 type Raw = { index: RawIndex; files: RawFile[] };
 
-const BLOCK_IDS = [
-  "A1",
-  "A2",
-  "A3",
-  "B1",
-  "B2",
-  "B3",
-  "B4",
-  "B5",
-  "C1",
-  "C2",
-  "C3",
-  "D1",
-  "D2",
-  "D3",
-  "D4",
-  "D5",
-  "D7",
-  "D8",
-  "DD1",
-  "DD2",
-  "E1",
-  "E2",
-  "E3",
-  "E4",
-  "E5",
-  "E6",
-  "E7",
-];
-const ENTRY_KEYS = [...BLOCK_IDS.map((id) => `block:${id}`), "blocks", "sync"];
-const FIXTURES_DIR = fileURLToPath(new URL("../fixtures", import.meta.url));
+const BLOCK_IDS = ["A1", "A2", "B3", "D1", "D8"];
 const SECRET_WEBHOOK = "https://discord.com/api/webhooks/1/SECRETTOKEN";
 const NOW = new Date("2026-12-17T20:30:00.000Z");
 const LATER = new Date("2026-12-18T20:30:00.000Z");
 const SAFE_ERROR = /^[A-Za-z0-9_.@:-]{1,500}$/;
-const CAMPUS_CLOSE_MIN = 18 * 60;
-const MIN_FREE_MIN = 15;
-const THURSDAY = 4;
-const AT_11_52 = 11 * 60 + 52;
 
-const FEED = (await loadFixtures(FIXTURES_DIR)) as Raw;
-
-/** A fresh, deep copy of the real fixtures, safe to change in one test. */
-function fixtures(): Raw {
-  return structuredClone(FEED);
+/**
+ * A made-up feed: per block two lecture rooms, a lab and a restricted room, each with a class
+ * on every day, Monday to Saturday, and private fields that must never come out.
+ */
+function sampleFeed(): Raw {
+  const kinds = ["lecture", "lecture", "lab", "restricted"];
+  return {
+    index: { blocks: BLOCK_IDS.map((id) => ({ id, name: `Block ${id}` })) },
+    files: BLOCK_IDS.map((block) => {
+      const rooms = kinds.map((kind, i) => ({ id: `${block}-10${i + 1}`, floor: 1, kind }));
+      return {
+        block,
+        rooms,
+        busy: [1, 2, 3, 4, 5, 6].flatMap((day) =>
+          rooms.map(({ id }) => ({
+            room: id,
+            day,
+            start: "09:30",
+            end: "10:20",
+            section: "PRIVATE-S",
+            subject: "PRIVATE-C",
+            faculty: "PRIVATE-F",
+          })),
+        ),
+      };
+    }),
+  };
 }
 
 function fileOf(raw: Raw, id: string): RawFile {
   const file = raw.files.find((f) => f.block === id);
-  if (!file) throw new Error(`fixture for ${id} missing`);
+  if (!file) throw new Error(`no ${id} in the feed`);
   return file;
 }
 
@@ -87,26 +72,15 @@ function run(raw: unknown, previous: Previous | null = null, now = NOW): ImportR
   return importFeed(raw as RawFeed, previous, now.toISOString());
 }
 
-/** The KV entries as a key → JSON text map. */
-function entriesOf(result: ImportResult): Map<string, string> {
-  return new Map(toKvEntries(result).map(({ key, value }) => [key, value]));
-}
-
-/** The baseline the live site would give after `result` was stored: KV text → JSON → toPrevious. */
-function storedAfter(result: ImportResult): Previous {
-  const entries = entriesOf(result);
-  const files = new Map(
-    result.index.blocks.map(({ id }) => [id, JSON.parse(entries.get(`block:${id}`) ?? "null")]),
-  );
-  const previous = toPrevious(JSON.parse(entries.get("blocks") ?? "null"), files);
-  if (!previous) throw new Error("stored index must parse");
+/** The baseline `result` gives once it is the site's data. */
+function currentAfter(result: ImportResult): Previous {
+  const files = new Map(result.files.map((file) => [file.block, file]));
+  const previous = toPrevious(result.index, files);
+  if (!previous) throw new Error("the index must parse");
   return previous;
 }
 
-/** The previous data of a good night's import of the real fixtures. */
-function goodPrevious(): Previous {
-  return storedAfter(run(fixtures()));
-}
+const goodPrevious = (): Previous => currentAfter(run(sampleFeed()));
 
 /** Runs an import expected to fail; returns its log-safe description. */
 function failureOf(raw: unknown, previous: Previous | null = null): string {
@@ -121,78 +95,9 @@ function failureOf(raw: unknown, previous: Previous | null = null): string {
   throw new Error("import should have failed");
 }
 
-function toMin(hhmm: string): number {
-  const [h, m] = hhmm.split(":").map(Number);
-  return (h ?? 0) * 60 + (m ?? 0);
-}
-
-/** Minimal PRD §6.4 check, used to pin the fixture the e2e relies on. */
-function freeUntil(file: BlockFile, day: number, t: number): { id: string; until: number }[] {
-  return file.rooms
-    .map((room) => {
-      const today = file.busy.filter((b) => b.room === room.id && b.day === day);
-      const busyNow = today.some((b) => toMin(b.start) <= t && t < toMin(b.end));
-      const starts = today.map((b) => toMin(b.start)).filter((s) => s > t);
-      const until = starts.length > 0 ? Math.min(...starts) : CAMPUS_CLOSE_MIN;
-      return { id: room.id, until, busyNow };
-    })
-    .filter((r) => !r.busyNow && r.until - t >= MIN_FREE_MIN)
-    .map(({ id, until }) => ({ id, until }));
-}
-
-describe("fixtures", () => {
-  const raw = fixtures();
-  const rooms = raw.files.flatMap((f) => f.rooms);
-  const busy = raw.files.flatMap((f) => f.busy);
-
-  it("lists exactly the 27 lecture blocks in order (main campus with C1-C3, without D6, the library, with DD1 and DD2, then Adesh E1-E7), one file each", () => {
-    expect(raw.index.blocks.map((b) => b.id)).toEqual(BLOCK_IDS);
-    expect(raw.files.map((f) => f.block).sort()).toEqual([...BLOCK_IDS].sort());
-    for (const block of raw.index.blocks) expect(block.name).toBe(`Block ${block.id}`);
-  });
-
-  it("uses only valid ids, 7 levels of 15 rooms per block and days 1-6", () => {
-    for (const file of raw.files) {
-      expect(file.block).toMatch(BLOCK_ID);
-      expect(file.rooms).toHaveLength(105);
-      for (const floor of [0, 1, 2, 3, 4, 5, 6]) {
-        expect(file.rooms.filter((r) => r.floor === floor)).toHaveLength(15);
-      }
-      for (const room of file.rooms) expect(room.id).toMatch(new RegExp(`^${file.block}-\\d{3}$`));
-    }
-    for (const room of rooms) expect(room.id).toMatch(ROOM_ID);
-    for (const entry of busy) {
-      expect(entry.day).toBeGreaterThanOrEqual(1);
-      expect(entry.day).toBeLessThanOrEqual(6);
-    }
-  });
-
-  it("has labs, restricted rooms and PRIVATE- private fields to strip", () => {
-    expect(rooms.some((r) => r.kind === "lab")).toBe(true);
-    expect(rooms.some((r) => r.kind === "restricted")).toBe(true);
-    for (const entry of busy) {
-      expect(entry.section).toMatch(/^PRIVATE-/);
-      expect(entry.subject).toMatch(/^PRIVATE-/);
-      expect(entry.faculty).toMatch(/^PRIVATE-/);
-    }
-  });
-
-  it("has a back-to-back pair and a lecture room with no Thursday classes", () => {
-    const backToBack = busy.some((a) =>
-      busy.some((b) => a.room === b.room && a.day === b.day && a.end === b.start),
-    );
-    const lectureRooms = rooms.filter((r) => r.kind === "lecture");
-    const freeThursday = lectureRooms.some(
-      (r) => !busy.some((b) => b.room === r.id && b.day === THURSDAY),
-    );
-    expect(backToBack).toBe(true);
-    expect(freeThursday).toBe(true);
-  });
-});
-
 describe("importFeed: happy path", () => {
   it("(a) writes only lecture rooms and §6.3 fields, no private data", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     const hiddenRooms = raw.files
       .flatMap((f) => f.rooms)
       .filter((r) => r.kind !== "lecture")
@@ -201,8 +106,7 @@ describe("importFeed: happy path", () => {
 
     const result = run(raw);
 
-    expect(result.status).toEqual({ ok: true, at: NOW.toISOString() });
-    const written = [...entriesOf(result).values()].join("\n");
+    const written = JSON.stringify(result);
     for (const id of hiddenRooms) expect(written).not.toContain(`"${id}"`);
     for (const word of ["section", "subject", "faculty", "PRIVATE-", "kind", "lab", "restricted"]) {
       expect(written).not.toContain(word);
@@ -210,13 +114,13 @@ describe("importFeed: happy path", () => {
   });
 
   it("(a) keeps every lecture-room class, exactly the §6.3 fields", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
 
-    const entries = entriesOf(run(raw));
+    const { files } = run(raw);
 
     for (const rawFile of raw.files) {
       const lecture = new Set(rawFile.rooms.filter((r) => r.kind === "lecture").map((r) => r.id));
-      const stored: unknown = JSON.parse(entries.get(`block:${rawFile.block}`) ?? "null");
+      const stored = files.find((f) => f.block === rawFile.block);
       expect(stored).toEqual({
         block: rawFile.block,
         updatedAt: NOW.toISOString(),
@@ -231,43 +135,27 @@ describe("importFeed: happy path", () => {
     }
   });
 
-  it("(f) emits the 27 block keys, then blocks, then sync, as JSON text; no D6", () => {
-    const entries = toKvEntries(run(fixtures()));
+  it("(f) lists every block in feed order in a valid index, stamped with the import time", () => {
+    const { index, files } = run(sampleFeed());
 
-    expect(entries.map((e) => e.key)).toEqual(ENTRY_KEYS);
-    for (const { value } of entries) expect(typeof value).toBe("string");
-    const byKey = new Map(entries.map(({ key, value }) => [key, JSON.parse(value) as unknown]));
-    const index = byKey.get("blocks") as BlockIndex;
     expect(index.blocks.map((b) => b.id)).toEqual(BLOCK_IDS);
+    expect(files.map((f) => f.block)).toEqual(BLOCK_IDS);
     expect(index.updatedAt).toBe(NOW.toISOString());
     expect(BlockIndexSchema.safeParse(index).success).toBe(true);
-    expect(byKey.get("sync")).toEqual({ ok: true, at: NOW.toISOString() });
-    expect(byKey.has("block:D6")).toBe(false);
-  });
-
-  it("leaves B3 with at least 3 free lecture rooms on Thursday 11:52, distinct free-until", () => {
-    const b3 = run(fixtures()).files.find((f) => f.block === "B3");
-    if (!b3) throw new Error("B3 not imported");
-
-    const free = freeUntil(b3, THURSDAY, AT_11_52);
-
-    expect(free.length).toBeGreaterThanOrEqual(3);
-    expect(new Set(free.map((r) => r.until)).size).toBeGreaterThanOrEqual(3);
   });
 
   it("allows a small drop in classes", () => {
     const previous = goodPrevious();
-    const raw = fixtures();
+    const raw = sampleFeed();
     fileOf(raw, "B3").busy.pop();
 
     const result = run(raw, previous, LATER);
 
-    expect(result.status.ok).toBe(true);
     expect(result.index.updatedAt).toBe(LATER.toISOString());
   });
 
   it("copies optional exam weeks into the index", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     const examWeeks = [{ from: "2027-04-19", to: "2027-04-30" }];
 
     const result = run({ ...raw, index: { ...raw.index, examWeeks } as RawIndex });
@@ -278,7 +166,7 @@ describe("importFeed: happy path", () => {
 
 describe("importFeed: every failure is a SyncFailure with a log-safe code", () => {
   it('(b) a "25:00" time fails with the Zod issue code and path', () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     const lectureRoom = fileOf(raw, "B3").rooms.find((r) => r.kind === "lecture");
     const entry = fileOf(raw, "B3").busy.find((b) => b.room === lectureRoom?.id);
     if (!entry) throw new Error("B3 has no lecture class");
@@ -286,11 +174,11 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
 
     const error = failureOf(raw, goodPrevious());
 
-    expect(error).toMatch(/^SyncFailure:invalid_format@files\.5\.busy\.\d+\.start/); // B3 is 6th
+    expect(error).toMatch(/^SyncFailure:invalid_format@files\.2\.busy\.\d+\.start/); // B3 is 3rd
   });
 
   it("(b) an end before its start fails", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     const entry = fileOf(raw, "A1").busy.find((b) =>
       fileOf(raw, "A1").rooms.some((r) => r.id === b.room && r.kind === "lecture"),
     );
@@ -301,7 +189,7 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
   });
 
   it("(g) a listed block without a file fails", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
 
     expect(failureOf({ ...raw, files: raw.files.filter((f) => f.block !== "D8") })).toBe(
       "SyncFailure:missing_block_file",
@@ -309,14 +197,14 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
   });
 
   it("(g) a file for an unlisted block fails", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     const index = { blocks: raw.index.blocks.filter((b) => b.id !== "D8") };
 
     expect(failureOf({ index, files: raw.files })).toBe("SyncFailure:unlisted_block_file");
   });
 
   it("(g) a class in a room the file does not list fails", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     const entry = fileOf(raw, "D1").busy[0];
     if (!entry) throw new Error("D1 has no classes");
     entry.room = "D1-999";
@@ -325,7 +213,7 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
   });
 
   it("(g) two files for one block fail", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
 
     expect(failureOf({ ...raw, files: [...raw.files, fileOf(raw, "A1")] })).toBe(
       "SyncFailure:duplicate_block_file",
@@ -337,28 +225,28 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
   });
 
   it("(h) a block left with no lecture rooms fails", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     for (const room of fileOf(raw, "A2").rooms) room.kind = "lab";
 
     expect(failureOf(raw)).toContain("too_small@");
   });
 
   it("(i) a block whose classes drop to zero fails", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     fileOf(raw, "B3").busy = [];
 
     expect(failureOf(raw, goodPrevious())).toBe("SyncFailure:block_emptied");
   });
 
   it("(i) a drop of more than half of all classes fails", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     for (const file of raw.files) file.busy = file.busy.slice(0, Math.floor(file.busy.length / 3));
 
     expect(failureOf(raw, goodPrevious())).toBe("SyncFailure:busy_dropped");
   });
 
   it("(i) fewer blocks than last time fails", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     const index = { blocks: raw.index.blocks.filter((b) => b.id !== "D8") };
     const files = raw.files.filter((f) => f.block !== "D8");
 
@@ -366,10 +254,10 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
   });
 
   it("(i) the same drops pass on a first run, with no previous data", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     fileOf(raw, "B3").busy = [];
 
-    expect(run(raw, null).status.ok).toBe(true);
+    expect(run(raw, null).files).toHaveLength(BLOCK_IDS.length);
   });
 
   it("rejects a malformed raw feed shape", () => {
@@ -377,7 +265,7 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
   });
 
   it("(j) a failing file holding PRIVATE-FACULTY never echoes it", () => {
-    const raw = fixtures();
+    const raw = sampleFeed();
     const lecture = fileOf(raw, "B3").rooms.find((r) => r.kind === "lecture");
     const entry = fileOf(raw, "B3").busy.find((b) => b.room === lecture?.id);
     if (!entry) throw new Error("B3 has no lecture class");
@@ -393,15 +281,15 @@ describe("importFeed: every failure is a SyncFailure with a log-safe code", () =
 
 describe("toPrevious: corrupt stored data counts as no previous data", () => {
   function bigDrop(): Raw {
-    const raw = fixtures();
+    const raw = sampleFeed();
     for (const file of raw.files) file.busy = file.busy.slice(0, 1);
     return raw;
   }
 
   it("counts blocks and classes per block from the stored values", () => {
-    const result = run(fixtures());
+    const result = run(sampleFeed());
 
-    const previous = storedAfter(result);
+    const previous = currentAfter(result);
 
     expect(previous.blockIds).toEqual(BLOCK_IDS);
     for (const file of result.files) {
@@ -413,28 +301,25 @@ describe("toPrevious: corrupt stored data counts as no previous data", () => {
     expect(toPrevious("{not an index", new Map())).toBeNull();
     expect(toPrevious(null, new Map())).toBeNull();
 
-    expect(run(bigDrop(), toPrevious("{not an index", new Map()), LATER).status.ok).toBe(true);
+    expect(() => run(bigDrop(), toPrevious("{not an index", new Map()), LATER)).not.toThrow();
   });
 
   it("an invalid or missing stored block file skips that block's guard only", () => {
-    const stored = run(fixtures());
-    const entries = entriesOf(stored);
-    const files = new Map<string, unknown>(
-      stored.index.blocks.map(({ id }) => [id, JSON.parse(entries.get(`block:${id}`) ?? "null")]),
-    );
+    const stored = run(sampleFeed());
+    const files = new Map<string, unknown>(stored.files.map((file) => [file.block, file]));
     files.set("B3", { block: "B3", junk: true });
     files.delete("D1");
-    const previous = toPrevious(JSON.parse(entries.get("blocks") ?? "null"), files);
+    const previous = toPrevious(stored.index, files);
     if (!previous) throw new Error("index must parse");
 
     expect(previous.busyByBlock.has("B3")).toBe(false);
     expect(previous.busyByBlock.has("D1")).toBe(false);
-    const raw = fixtures();
+    const raw = sampleFeed();
     fileOf(raw, "B3").busy = [];
     fileOf(raw, "D1").busy = [];
-    expect(run(raw, previous, LATER).status.ok).toBe(true);
+    expect(() => run(raw, previous, LATER)).not.toThrow();
 
-    const raw2 = fixtures();
+    const raw2 = sampleFeed();
     fileOf(raw2, "A1").busy = [];
     expect(failureOf(raw2, previous)).toBe("SyncFailure:block_emptied");
   });

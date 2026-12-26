@@ -1,7 +1,7 @@
 // Zod schemas for the public data contract (PRD §6.3, shared/types.ts).
 // The importer (shared/importer.ts) validates everything it writes against these.
 // Objects are strict: an unknown key (say, a stray `faculty`) is an error,
-// so private fields cannot reach KV even if normalisation regresses.
+// so private fields cannot reach the site even if normalisation regresses.
 
 import { z } from "zod";
 import { BLOCK_ID, type BlockFile, type BlockIndex, ROOM_ID } from "./types";
