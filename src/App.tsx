@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { BlockPicker, PICKER_ROW_CLASS } from "@/components/BlockPicker";
 import { type ExamWeeks, FreshnessBanners, FreshnessFooter } from "@/components/Freshness";
 import { InstallSlot } from "@/components/InstallSlot";
-import { isLibrary, LibraryCard, withLibrary } from "@/components/Library";
+import { blockTiles, isLibrary, NoHallsCard } from "@/components/Library";
 import {
   afterPageLoad,
   CampusClosed,
@@ -14,6 +14,7 @@ import {
 } from "@/components/RoomList";
 import { MakerCorner } from "@/components/SiteLinks";
 import { Button } from "@/components/ui/button";
+import { campusOf } from "@/lib/campus";
 import {
   campusNow,
   freeRooms,
@@ -203,8 +204,11 @@ type Screen =
   | { kind: "error"; index: BlockIndex | null; blockId: string | null }
   | { kind: "picker"; index: BlockIndex; currentId: string | null }
   | { kind: "block"; index: BlockIndex; file: BlockFile }
-  /** D6: no file, no fetch. `returnTo` is the block to mark when going back to the picker. */
-  | { kind: "library"; index: BlockIndex; returnTo: string | null };
+  /**
+   * The library or a block without a timetable: no file, no fetch. `returnTo` is the block to
+   * mark when going back to the picker.
+   */
+  | { kind: "no-halls"; index: BlockIndex; id: string; returnTo: string | null };
 
 const blockName = (index: BlockIndex, id: string) =>
   index.blocks.find((b) => b.id === id)?.name ?? id;
@@ -243,7 +247,7 @@ export function App() {
   const ticket = useRef(0);
   // After the user picks or changes a block, the next screen's heading takes focus,
   // so keyboard and screen-reader users land where the content is. Never on first load.
-  const focusNext = useRef<"block" | "picker" | "library" | null>(null);
+  const focusNext = useRef<"block" | "picker" | "no-halls" | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const kind = screen.kind;
 
@@ -306,7 +310,7 @@ export function App() {
     }
     const id = resolveBlock(index);
     if (id === null) setScreen({ kind: "picker", index, currentId: null });
-    else if (isLibrary(id)) setScreen({ kind: "library", index, returnTo: null });
+    else if (isLibrary(id)) setScreen({ kind: "no-halls", index, id, returnTo: null });
     else await showBlock(mine, index, id, early?.id === id ? early.file : fetchBlock(id));
   }, [showBlock]);
 
@@ -318,11 +322,11 @@ export function App() {
   }, [loadAll]);
 
   const pick = (index: BlockIndex, id: string, currentId: string | null) => {
-    if (isLibrary(id)) {
-      // The library has no timetable: nothing to fetch, store or put in the URL.
+    if (isLibrary(id) || !index.blocks.some((b) => b.id === id)) {
+      // No timetable: nothing to fetch, store or put in the URL.
       ticket.current++;
-      focusNext.current = "library";
-      withViewTransition(() => setScreen({ kind: "library", index, returnTo: currentId }));
+      focusNext.current = "no-halls";
+      withViewTransition(() => setScreen({ kind: "no-halls", index, id, returnTo: currentId }));
       return;
     }
     focusNext.current = "block";
@@ -402,13 +406,16 @@ export function App() {
             )}
             {screen.kind === "picker" && (
               <BlockPicker
-                blocks={withLibrary(screen.index.blocks)}
+                blocks={blockTiles(screen.index.blocks)}
                 currentId={screen.currentId}
                 onPick={(id) => pick(screen.index, id, screen.currentId)}
               />
             )}
-            {screen.kind === "library" && (
-              <LibraryCard onBack={() => changeBlock(screen.index, screen.returnTo)} />
+            {screen.kind === "no-halls" && (
+              <NoHallsCard
+                id={screen.id}
+                onBack={() => changeBlock(screen.index, screen.returnTo)}
+              />
             )}
             {screen.kind === "block" && (
               <BlockScreen
@@ -637,11 +644,10 @@ const SELECT_CLASS = cn(
   "hover:border-border-strong hover:bg-muted active:bg-muted",
 );
 
-/**
- * The live layout, so nothing shifts: one campus (so no tabs) and one D row, D2, D3 and the
- * D6 library tile. Update it as blocks arrive (a test compares it with the real picker).
- */
-const PICKER_RUNS = [{ letters: "D", size: 3 }] as const;
+/** The main campus's rows, as the picker first shows them (a test compares the two). */
+const PICKER_ROWS = Object.entries(CONFIG.blockRows).filter(
+  ([letters]) => campusOf(letters).id === CONFIG.campuses[0].id,
+);
 
 function PickerSkeleton() {
   return (
@@ -649,14 +655,21 @@ function PickerSkeleton() {
       <span className="sr-only">Loading blocks</span>
       <div aria-hidden="true" className="flex flex-col gap-3">
         <SkeletonBar className="my-1 h-7 w-4/5" />
-        <SkeletonBar className="my-1 h-4 w-3/5" />
+        {/* The intro wraps to two lines. */}
+        <SkeletonBar className="mt-1 mb-6.5 h-4 w-3/5" />
         {/* The sample-data line under the intro, so the picker does not shift when it lands. */}
         {CONFIG.sampleData && <SkeletonBar className="my-1 h-3 w-2/5" />}
       </div>
       <div aria-hidden="true" className="flex flex-col">
-        {/* No campus tabs (one campus has blocks): the rows' top hairline, as in BlockPicker. */}
-        <div className="flex flex-col border-border border-t">
-          {PICKER_RUNS.map(({ letters, size }) => (
+        <div
+          data-picker-skeleton-tabs
+          className="flex h-11 items-center gap-6 border-border border-b"
+        >
+          <SkeletonBar className="h-4 w-24" />
+          <SkeletonBar className="h-4 w-24" />
+        </div>
+        <div className="flex flex-col">
+          {PICKER_ROWS.map(([letters, size]) => (
             <div key={letters} data-picker-skeleton-row className={PICKER_ROW_CLASS}>
               <span className="flex h-14 items-center">
                 <SkeletonBar className="h-3 w-2.5" />

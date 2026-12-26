@@ -43,9 +43,7 @@ const INDEX: BlockIndex = {
   updatedAt: "2026-12-17T02:00:00.000Z",
   blocks: IDS.map((id) => ({ id, name: `Block ${id}` })),
 };
-/** An index like the first real load: D2 and D3, both on the main campus (live now has D2 only). */
-const LIVE_IDS = ["D2", "D3"];
-/** Blocks the live copy (FAQ, llms.txt) names: D2 only for now. */
+/** The blocks with a timetable, live and in the copy (FAQ, llms.txt): D2 only for now. */
 const COPY_IDS = ["D2"];
 const indexOf = (ids: readonly string[]): BlockIndex => ({
   updatedAt: INDEX.updatedAt,
@@ -405,57 +403,77 @@ describe("App: campus tabs", () => {
   });
 });
 
-describe("App: picker with only some campuses in the index", () => {
-  const renderPicker = async (ids: readonly string[]) => {
-    mockFetch({ index: () => json(indexOf(ids)) });
+describe("App: blocks without a timetable are coming soon", () => {
+  const soonName = (id: string) => `Block ${id}, coming soon`;
+  const openPicker = async () => {
+    const fetchMock = mockFetch({ index: () => json(indexOf(COPY_IDS)) });
     render(<App />);
     await pickerHeading();
+    return fetchMock;
   };
+  const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-  it("the live index (D2, D3) shows no campus tabs and one D row with the library tile", async () => {
-    await renderPicker(LIVE_IDS);
+  it("shows every campus block, and names the ones without a timetable as coming soon", async () => {
+    await openPicker();
 
-    expect(screen.queryByRole("radiogroup", { name: "Campus" })).toBeNull();
-    expect(screen.queryByRole("radio")).toBeNull();
-    expect(rowLetters()).toEqual(["D"]);
-    expect(rowIds("D2")).toEqual(["D2", "D3", "D6"]);
-    expect(screen.getByRole("button", { name: LIBRARY_NAME }).textContent).toBe("D6");
+    expect(blockButtons().map((b) => b.textContent)).toEqual(MAIN_TILES);
+    expect(screen.getByRole("button", { name: "Block D2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: soonName("D3") })).toBeTruthy();
   });
 
-  it("an index with only Adesh blocks shows them without tabs", async () => {
-    await renderPicker(["E1", "E2"]);
+  it("a campus without any timetable is one coming soon card, with no block names", async () => {
+    await openPicker();
 
-    expect(screen.queryByRole("radiogroup", { name: "Campus" })).toBeNull();
-    expect(blockButtons().map((b) => b.textContent)).toEqual(["E1", "E2"]);
+    fireEvent.click(campusRadio("Adesh campus"));
+
+    expect(screen.getByText("Adesh campus is coming soon")).toBeTruthy();
+    expect(screen.getByText("Thikana does not have its timetables yet.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Block / })).toBeNull();
+    expect(rowLetters()).toEqual([]);
+
+    fireEvent.click(campusRadio("Main campus"));
+    expect(screen.queryByText("Adesh campus is coming soon")).toBeNull();
+    expect(blockButtons().map((b) => b.textContent)).toEqual(MAIN_TILES);
   });
 
-  it("tabs only campuses that have blocks: main and Adesh with one block each", async () => {
-    await renderPicker(["D2", "E1"]);
+  it("tapping one says so, and neither fetches, stores nor puts it in the URL", async () => {
+    const fetchMock = await openPicker();
 
-    const group = screen.getByRole("radiogroup", { name: "Campus" });
-    expect(
-      within(group)
-        .getAllByRole("radio")
-        .map((r) => r.getAttribute("value")),
-    ).toEqual(["main", "adesh"]);
+    tap(soonName("A1"));
+
+    const heading = await screen.findByRole("heading", { name: "A1 is coming soon" });
+    expect(document.activeElement).toBe(heading);
+    expect(screen.getByText("Thikana does not have this block’s timetable yet.")).toBeTruthy();
+    expect(calledUrls(fetchMock)).toEqual(["/api/blocks"]);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.location.search).toBe("");
   });
 
-  it("a stored block that left the index (E3) opens the picker on the campus that has blocks", async () => {
-    window.localStorage.setItem(STORAGE_KEY, "E3");
-    mockFetch({ index: () => json(indexOf(LIVE_IDS)) });
+  it("Back to blocks returns to the picker with the student's own block marked", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "D2");
+    mockFetch({ index: () => json(indexOf(COPY_IDS)) });
     render(<App />);
+    await screen.findByRole("heading", { name: "Block D2" });
+    tap("D2 Change block");
     await pickerHeading();
 
-    expect(screen.queryByRole("heading", { name: "Block E3" })).toBeNull();
-    expect(screen.queryByRole("radiogroup", { name: "Campus" })).toBeNull();
-    expect(blockButtons().map((b) => b.textContent)).toEqual(["D2", "D3", "D6"]);
+    tap(soonName("A1"));
+    await screen.findByRole("heading", { name: "A1 is coming soon" });
+    tap("Back to blocks");
+    await pickerHeading();
+
+    expect(screen.getByRole("button", { name: "Block D2" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("D2");
   });
 
-  it("no D block means no D row, so no library tile", async () => {
-    await renderPicker(["A1", "B3"]);
+  it("a stored block that left the index (E3) opens the picker, not its coming soon page", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "E3");
+    await openPicker();
 
-    expect(screen.queryByRole("button", { name: LIBRARY_NAME })).toBeNull();
-    expect(rowLetters()).toEqual(["A", "B"]);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(screen.queryByRole("heading", { name: /E3/ })).toBeNull();
   });
 });
 
@@ -553,7 +571,7 @@ describe("App: loading and failure states", () => {
     expect(screen.getByRole("main").getAttribute("aria-busy")).toBe("false");
   });
 
-  it("the picker skeleton has the live layout (no tabs, one D row: D2, D3, D6), so nothing shifts", async () => {
+  it("the picker skeleton has the real picker's tabs and rows, so nothing shifts", async () => {
     let release: (r: Response) => void = () => {};
     mockFetch({ index: () => new Promise<Response>((resolve) => (release = resolve)) });
     const { container } = render(<App />);
@@ -562,13 +580,14 @@ describe("App: loading and failure states", () => {
     const skeletonSizes = skeletonRows.map(
       (row) => row.querySelectorAll(".h-14.rounded-lg").length,
     );
+    expect(container.querySelector("[data-picker-skeleton-tabs]")).not.toBeNull();
 
-    release(json(indexOf(LIVE_IDS)));
+    release(json(indexOf(COPY_IDS)));
     await pickerHeading();
-    const realSizes = rowLetters().map((letters) => rowIds(`${letters}2`).length);
-    expect(realSizes).toEqual([3]);
-    expect(skeletonSizes).toEqual(realSizes);
-    expect(screen.queryByRole("radiogroup", { name: "Campus" })).toBeNull();
+    const rows = [...container.querySelectorAll("main .grid-cols-4")];
+    expect(skeletonSizes).toEqual(rows.map((row) => row.children.length));
+    expect(skeletonSizes).toEqual([3, 5, 3, 8, 2]);
+    expect(screen.getByRole("radiogroup", { name: "Campus" })).toBeTruthy();
   });
 
   it("503 shows the calm 'No timetable yet' state", async () => {

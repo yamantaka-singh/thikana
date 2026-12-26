@@ -16,9 +16,14 @@ export const CONFIG = {
    */
   periodStarts: ["09:30", "10:20", "11:20", "12:10", "13:05", "13:55", "14:45", "15:35"],
   /**
+   * How many blocks each main-campus letter row has, so A is A1-A3. The picker shows them all;
+   * one the feed has no timetable for opens a "coming soon" page. Adesh has none on purpose:
+   * its tab says "coming soon" until the feed has an E block. Source: user, "add coming soon to
+   * the other blocks", "whole Adesh campus should be coming soon ... no block names there".
+   */
+  blockRows: { A: 3, B: 5, C: 3, D: 8, DD: 2 } as Record<string, number>,
+  /**
    * The campuses the home page tabs switch between, in tab order; the first is the default.
-   * Only campuses with at least one block in the index get a tab, and with one such campus
-   * there are no tabs at all (user: "Hide them").
    * A block belongs to the campus with the longest `idPrefix` its id starts with: ids starting
    * `E` are Adesh, everything else is main. Source: user, "dd1 and dd2 are in main campus rest
    * you can name adesh campus blocks as e blocks" (correcting the first brief, which put every
@@ -31,10 +36,9 @@ export const CONFIG = {
     { id: "adesh", name: "Adesh campus", idPrefix: "E" },
   ] as const,
   /**
-   * D6 is the library, not a lecture block: the feed has no file for it, but the picker keeps
-   * its tile in the D row, in number order, and tapping it shows a joke instead of rooms. The
-   * tile appears only while the index has a D block. Source: user, "remove d6 it is star
-   * library ... a good developer joke when someone clicks d6".
+   * D6 is the library, not a lecture block: the feed has no file for it, and tapping its tile
+   * shows a joke instead of rooms. Source: user, "remove d6 it is star library ... a good
+   * developer joke when someone clicks d6".
    */
   library: { id: "D6", name: "Block D6, library" },
   /**

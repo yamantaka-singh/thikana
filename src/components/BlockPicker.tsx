@@ -1,36 +1,35 @@
 import { useState } from "react";
+import type { BlockTile } from "@/components/Library";
+import { EmptyCard } from "@/components/RoomList";
 import { Button } from "@/components/ui/button";
-import { type Campus, type CampusId, campusOf } from "@/lib/campus";
+import { type CampusId, campusOf } from "@/lib/campus";
 import { cn } from "@/lib/utils";
-import type { BlockIndex } from "../../shared/types";
 import { CONFIG } from "../config";
 
-type Block = BlockIndex["blocks"][number];
-
 type BlockPickerProps = {
-  blocks: readonly Block[];
+  blocks: readonly BlockTile[];
   /** The block the user has now, marked with `aria-current`; null on first run. */
   currentId: string | null;
   onPick: (id: string) => void;
 };
 
-type BlockRun = { key: string; letters: string; blocks: readonly Block[] };
+type BlockRun = { key: string; letters: string; blocks: readonly BlockTile[] };
 
 const LEADING_LETTERS = /^[A-Z]+/;
 
 /**
- * One letter row. The tabs' hairline (or, with no tabs, the rows' own top rule) is the rule
- * above the first row, so only later rows draw their own. Shared with the picker skeleton, so loading never shifts.
+ * One letter row. The tabs' hairline is the rule above the first row, so only later rows draw
+ * their own. Shared with the picker skeleton, so loading never shifts.
  */
 export const PICKER_ROW_CLASS =
   "grid grid-cols-[1.5rem_1fr] gap-x-3 border-border border-t py-4 first:border-t-0";
 
 /**
- * Splits the index into consecutive runs that share their leading letters (A1–A3, B1–B5,
+ * Splits the tiles into consecutive runs that share their leading letters (A1–A3, B1–B5,
  * C1–C3, D1–D8, DD1–DD2, E1–E7), so DD blocks never join the D row. Only consecutive runs are merged,
- * so the DOM and tab order always equal index order.
+ * so the DOM and tab order always equal tile order.
  */
-function letterRuns(blocks: readonly Block[]): BlockRun[] {
+function letterRuns(blocks: readonly BlockTile[]): BlockRun[] {
   const lettersAt = (i: number) => LEADING_LETTERS.exec(blocks[i]?.id ?? "")?.[0] ?? "";
   const starts = blocks.flatMap((_, i) =>
     i === 0 || lettersAt(i) !== lettersAt(i - 1) ? [i] : [],
@@ -59,22 +58,15 @@ const TAB_CLASS = cn(
 );
 
 type CampusTabsProps = {
-  campuses: readonly Campus[];
   value: CampusId;
   onChange: (id: CampusId) => void;
 };
 
-/** The configured campuses, in tab order, that have at least one of `blocks`. */
-export function campusesWith(blocks: readonly Block[]): Campus[] {
-  const present = new Set(blocks.map((block) => campusOf(block.id).id));
-  return CONFIG.campuses.filter((campus) => present.has(campus.id));
-}
-
 /** Quiet editorial tabs over one hairline (DIRECTION.md § Campus tabs). */
-function CampusTabs({ campuses, value, onChange }: CampusTabsProps) {
+function CampusTabs({ value, onChange }: CampusTabsProps) {
   return (
     <div role="radiogroup" aria-label="Campus" className="flex gap-6 border-border border-b">
-      {campuses.map((campus) => (
+      {CONFIG.campuses.map((campus) => (
         <label key={campus.id} className={TAB_CLASS}>
           <input
             type="radio"
@@ -92,15 +84,8 @@ function CampusTabs({ campuses, value, onChange }: CampusTabsProps) {
 }
 
 export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
-  // Opens on the current block's campus, else the first (main) one. Only campuses with
-  // blocks get a tab; one such campus means no tabs (a single tab would be a dead control).
-  const [picked, setPicked] = useState<CampusId>(() =>
-    currentId === null ? CONFIG.campuses[0].id : campusOf(currentId).id,
-  );
-  const campuses = campusesWith(blocks);
-  const campus = campuses.some((c) => c.id === picked) ? picked : campuses[0]?.id;
+  const [campus, setCampus] = useState<CampusId>(() => campusOf(currentId ?? "").id);
   const shown = blocks.filter((block) => campusOf(block.id).id === campus);
-  const tabs = campuses.length > 1;
 
   return (
     <section aria-labelledby="picker-heading" className="flex flex-col gap-10">
@@ -117,9 +102,17 @@ export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
       </div>
 
       <div className="flex flex-col">
-        {tabs && campus && <CampusTabs campuses={campuses} value={campus} onChange={setPicked} />}
-        {/* Without tabs, the rows wear the hairline the tabs would have drawn. */}
-        <div className={cn("flex flex-col", !tabs && "border-border border-t")}>
+        <CampusTabs value={campus} onChange={setCampus} />
+        {shown.length === 0 && (
+          <div className="pt-4">
+            <EmptyCard
+              title={`${CONFIG.campuses.find((c) => c.id === campus)?.name} is coming soon`}
+            >
+              <p className="text-muted-foreground">Thikana does not have its timetables yet.</p>
+            </EmptyCard>
+          </div>
+        )}
+        <div className="flex flex-col">
           {letterRuns(shown).map((run) => (
             // Each button's name already says "Block B3", so the letter column is visual only.
             <div key={run.key} className={PICKER_ROW_CLASS}>
@@ -138,6 +131,7 @@ export function BlockPicker({ blocks, currentId, onPick }: BlockPickerProps) {
                     aria-label={block.name}
                     aria-current={block.id === currentId ? "true" : undefined}
                     onClick={() => onPick(block.id)}
+                    className={block.soon ? "bg-transparent text-muted-foreground" : undefined}
                   >
                     {block.id}
                   </Button>

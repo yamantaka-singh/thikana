@@ -1,6 +1,6 @@
 import { CONFIG } from "../config";
 
-export type Campus = (typeof CONFIG.campuses)[number];
+type Campus = (typeof CONFIG.campuses)[number];
 export type CampusId = Campus["id"];
 
 /** The campus a block id belongs to: the one with the longest matching `idPrefix`. */

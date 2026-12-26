@@ -1,54 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { isLibrary, withLibrary } from "./Library";
+import { blockTiles, isLibrary } from "./Library";
 
-const blocks = (...ids: string[]) => ids.map((id) => ({ id, name: `Block ${id}` }));
-const LIBRARY = { id: "D6", name: "Block D6, library" };
+const block = (id: string) => ({ id, name: `Block ${id}` });
+const ids = (...feed: string[]) => blockTiles(feed.map(block)).map((tile) => tile.id);
+const ALL = "A1 A2 A3 B1 B2 B3 B4 B5 C1 C2 C3 D1 D2 D3 D4 D5 D6 D7 D8 DD1 DD2".split(" ");
 
-describe("withLibrary", () => {
-  it("puts the library tile right after D5", () => {
-    expect(withLibrary(blocks("D4", "D5", "D7"))).toEqual([
-      ...blocks("D4", "D5"),
-      LIBRARY,
-      ...blocks("D7"),
-    ]);
+describe("blockTiles", () => {
+  it("lists every main campus block once, in order, then feed blocks the config does not list", () => {
+    expect(ids("D2")).toEqual(ALL);
+    expect(ids("E1", "D2", "A1")).toEqual([...ALL, "E1"]);
   });
 
-  it("keeps one library tile when the feed lists D6 itself", () => {
-    const result = withLibrary(blocks("D5", "D6", "D7"));
+  it("marks blocks without a timetable as coming soon, and only those", () => {
+    const tiles = blockTiles([block("D2")]);
 
-    expect(result.map((b) => b.id)).toEqual(["D5", "D6", "D7"]);
-    expect(result[1]).toEqual(LIBRARY);
+    expect(tiles.find((t) => t.id === "D2")).toEqual({ ...block("D2"), soon: false });
+    expect(tiles.find((t) => t.id === "D3")).toEqual({
+      id: "D3",
+      name: "Block D3, coming soon",
+      soon: true,
+    });
+    expect(tiles.filter((t) => !t.soon).map((t) => t.id)).toEqual(["D2", "D6"]);
   });
 
-  it("with D5 missing, puts the tile after the last lower D block (D2, D3 → D2, D3, D6)", () => {
-    const input = blocks("D2", "D3");
+  it("D6 is always the library, even when the feed lists it", () => {
+    const library = { id: "D6", name: "Block D6, library", soon: false };
 
-    expect(withLibrary(input)).toEqual([...blocks("D2", "D3"), LIBRARY]);
-    expect(input).toHaveLength(2);
+    expect(blockTiles([block("D2")]).find((t) => t.id === "D6")).toEqual(library);
+    expect(blockTiles([block("D6")]).find((t) => t.id === "D6")).toEqual(library);
   });
 
-  it("keeps number order inside the D row and stays out of the DD row", () => {
-    expect(withLibrary(blocks("C1", "D3", "D7", "DD1")).map((b) => b.id)).toEqual([
-      "C1",
-      "D3",
-      "D6",
-      "D7",
+  it("puts a feed block the config does not know in its own row, in number order", () => {
+    const tiles = ids("D10", "D9");
+
+    expect(tiles.slice(tiles.indexOf("D8"), tiles.indexOf("DD2"))).toEqual([
+      "D8",
+      "D9",
+      "D10",
       "DD1",
     ]);
-  });
-
-  it("goes before the first D block when every D block is numbered above it", () => {
-    expect(withLibrary(blocks("C1", "D7", "D8")).map((b) => b.id)).toEqual([
-      "C1",
-      "D6",
-      "D7",
-      "D8",
-    ]);
-  });
-
-  it("adds no tile when the index has no D block (no D row to put it in)", () => {
-    expect(withLibrary(blocks("A1", "DD1", "E2"))).toEqual(blocks("A1", "DD1", "E2"));
-    expect(withLibrary(blocks("D6"))).toEqual([]);
   });
 
   it("knows only D6 as the library", () => {

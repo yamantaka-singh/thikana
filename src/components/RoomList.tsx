@@ -373,7 +373,7 @@ export function afterPageLoad(task: () => void): () => void {
 /** The card for "nothing to list": hairline clay dash, serif title, muted body. */
 type EmptyCardProps = {
   title: string;
-  /** The library card's title is its screen's heading; elsewhere it is a plain line. */
+  /** The library and coming soon cards' title is their screen's heading; elsewhere it is a plain line. */
   titleAs?: "p" | "h2";
   titleId?: string;
   children: ReactNode;
